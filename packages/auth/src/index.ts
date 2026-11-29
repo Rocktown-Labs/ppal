@@ -318,6 +318,9 @@ export const createAuth = () => {
     },
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
+    onAPIError: {
+      errorURL: `${env.CORS_ORIGIN.replace(/\/+$/u, "")}/auth/error`,
+    },
     advanced: {
       defaultCookieAttributes: {
         httpOnly: true,

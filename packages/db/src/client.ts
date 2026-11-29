@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -129,6 +131,71 @@ const resolveConnectionStringAsync = async (
   return env.HYPERDRIVE.connectionString;
 };
 
+type DrizzleClient = ReturnType<typeof drizzle>;
+type RawPostgresClient = ReturnType<typeof createRawPostgresClient>;
+
+interface RequestDbContext {
+  client: RawPostgresClient | null;
+  drizzleInstance: DrizzleClient | null;
+  source: { HYPERDRIVE?: Hyperdrive } | string;
+}
+
+const requestDbStorage = new AsyncLocalStorage<RequestDbContext>();
+
+const getOrCreateRequestClient = (ctx: RequestDbContext): RawPostgresClient => {
+  if (!ctx.client) {
+    ctx.client = createRawPostgresClient(
+      resolveConnectionStringSync(ctx.source)
+    );
+  }
+  return ctx.client;
+};
+
+const getOrCreateRequestDrizzle = (ctx: RequestDbContext): DrizzleClient => {
+  if (!ctx.drizzleInstance) {
+    ctx.drizzleInstance = drizzle(getOrCreateRequestClient(ctx));
+  }
+  return ctx.drizzleInstance;
+};
+
+/**
+ * Scopes a single Hyperdrive PostgreSQL client (and Drizzle instance) to one
+ * HTTP request via AsyncLocalStorage and closes it cleanly when the request
+ * finishes. Prevents Cloudflare Workers from opening a fresh Hyperdrive TCP
+ * socket on every Better Auth / SQL query (which otherwise exhausts Workers'
+ * 6-simultaneous-connection limit during multi-query flows like Google OAuth).
+ */
+export const runWithRequestDb = async <T>(
+  source: { HYPERDRIVE?: Hyperdrive } | string,
+  fn: () => Promise<T>,
+  scheduleCleanup?: (cleanup: Promise<void>) => void
+): Promise<T> => {
+  const ctx: RequestDbContext = {
+    client: null,
+    drizzleInstance: null,
+    source,
+  };
+  try {
+    return await requestDbStorage.run(ctx, fn);
+  } finally {
+    if (ctx.client) {
+      const clientToClose = ctx.client;
+      const cleanup = (async () => {
+        try {
+          await clientToClose.end({ timeout: 2 });
+        } catch {
+          // Best-effort cleanup of per-request Hyperdrive client.
+        }
+      })();
+      if (scheduleCleanup) {
+        scheduleCleanup(cleanup);
+      } else {
+        await cleanup;
+      }
+    }
+  }
+};
+
 export const createPostgresClient = (
   source: { HYPERDRIVE?: Hyperdrive } | string
 ) => createRawPostgresClient(resolveConnectionStringSync(source));
@@ -136,19 +203,20 @@ export const createPostgresClient = (
 /**
  * Returns a lazy Drizzle PostgreSQL proxy so `createAuth()` can be constructed
  * in Worker global scope without touching `env.HYPERDRIVE.connectionString`
- * (which Cloudflare forbids outside a request handler) and without sharing
- * Hyperdrive TCP sockets across separate Worker invocations.
+ * (which Cloudflare forbids outside a request handler). Inside an HTTP request
+ * wrapped by `runWithRequestDb()`, all Drizzle operations share one client.
  */
-export const createDb = (source: { HYPERDRIVE?: Hyperdrive } | string) => {
-  type DrizzleClient = ReturnType<typeof drizzle>;
-  return new Proxy({} as DrizzleClient, {
+export const createDb = (source: { HYPERDRIVE?: Hyperdrive } | string) =>
+  new Proxy({} as DrizzleClient, {
     get: (_target, prop) => {
-      const instance = drizzle(createPostgresClient(source));
+      const store = requestDbStorage.getStore();
+      const instance = store
+        ? getOrCreateRequestDrizzle(store)
+        : drizzle(createPostgresClient(source));
       const value = Reflect.get(instance, prop, instance);
       return typeof value === "function" ? value.bind(instance) : value;
     },
   });
-};
 
 interface BoundStatement extends SqlPreparedStatement {
   readonly params: unknown[];
@@ -173,9 +241,12 @@ export const createSqlDatabase = (
     query: string,
     params: unknown[]
   ): Promise<SqlResult<T>> => {
-    const client = createRawPostgresClient(
-      await resolveConnectionStringAsync(source)
-    );
+    const store = requestDbStorage.getStore();
+    const useSharedClient = Boolean(store && typeof source !== "string");
+    const client =
+      useSharedClient && store
+        ? getOrCreateRequestClient(store)
+        : createRawPostgresClient(await resolveConnectionStringAsync(source));
     try {
       const pgQuery = translateSqlForPostgres(query);
       const rows = await client.unsafe<T[]>(
@@ -188,10 +259,12 @@ export const createSqlDatabase = (
         success: true,
       };
     } finally {
-      try {
-        await client.end({ timeout: 2 });
-      } catch {
-        // Best-effort cleanup of per-operation Hyperdrive client.
+      if (!useSharedClient) {
+        try {
+          await client.end({ timeout: 2 });
+        } catch {
+          // Best-effort cleanup of per-operation Hyperdrive client.
+        }
       }
     }
   };
@@ -215,9 +288,12 @@ export const createSqlDatabase = (
       if (statements.length === 0) {
         return [];
       }
-      const client = createRawPostgresClient(
-        await resolveConnectionStringAsync(source)
-      );
+      const store = requestDbStorage.getStore();
+      const useSharedClient = Boolean(store && typeof source !== "string");
+      const client =
+        useSharedClient && store
+          ? getOrCreateRequestClient(store)
+          : createRawPostgresClient(await resolveConnectionStringAsync(source));
       try {
         const results = await client.begin(async (tx) => {
           const out: SqlResult<T>[] = [];
@@ -243,10 +319,12 @@ export const createSqlDatabase = (
         });
         return results;
       } finally {
-        try {
-          await client.end({ timeout: 2 });
-        } catch {
-          // Best-effort cleanup of per-operation Hyperdrive client.
+        if (!useSharedClient) {
+          try {
+            await client.end({ timeout: 2 });
+          } catch {
+            // Best-effort cleanup of per-operation Hyperdrive client.
+          }
         }
       }
     },
