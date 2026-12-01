@@ -1,4 +1,5 @@
 import { createAuth } from "@ppal/auth";
+import { runWithRequestDb } from "@ppal/db";
 import { env } from "@ppal/env/server";
 import { initLogger } from "evlog";
 import { createAuthMiddleware } from "evlog/better-auth";
@@ -48,6 +49,19 @@ const auth = createAuth();
 const app = new Hono<EvlogVariables>();
 
 app.use(evlog());
+app.use("*", (c, next) =>
+  runWithRequestDb(
+    env,
+    () => next(),
+    (cleanup) => {
+      try {
+        c.executionCtx.waitUntil(cleanup);
+      } catch {
+        void cleanup;
+      }
+    }
+  )
+);
 const API_ORIGIN = (() => {
   try {
     return new URL(env.BETTER_AUTH_URL).origin;

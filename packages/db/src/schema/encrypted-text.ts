@@ -27,5 +27,5 @@ export const encryptedTextNullable = (name: string) =>
     fromDriver: (value: unknown) =>
       typeof value === "string" ? decryptSync(value) : null,
     toDriver: (value: string | null) =>
-      value === null ? null : encryptSync(value),
+      value === null || value === undefined ? null : encryptSync(value),
   })(name);
