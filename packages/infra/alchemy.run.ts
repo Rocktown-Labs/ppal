@@ -59,10 +59,13 @@ const parseHyperdriveOrigin = (
   };
 };
 
-export const hyperdrive = Cloudflare.Hyperdrive.Connection("parlaypal", {
-  name: "parlaypal",
-  origin: parseHyperdriveOrigin(process.env.DATABASE_URL),
-});
+export const hyperdrive = Cloudflare.Hyperdrive.Connection(
+  "parlaypal-postgres",
+  {
+    name: `parlaypal${deploymentSuffix}`,
+    origin: parseHyperdriveOrigin(process.env.DATABASE_URL),
+  }
+);
 
 export const uploads = Cloudflare.R2.Bucket("uploads", {
   lifecycleRules: [
