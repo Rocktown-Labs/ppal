@@ -10,6 +10,7 @@ import { Lock, CornerUpLeft, MessageCircle, Send, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useCommunityDirectory } from "@/components/communities/community-directory";
 import { API_BASE_URL, api } from "@/lib/api";
 import type { CommunityChannel, CommunityMessage } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -20,8 +21,7 @@ import {
   updateCommunityMessageReactions,
   upsertCommunityMessage,
 } from "@/lib/community-db";
-import { serializeJsonLd } from "@/lib/json-ld";
-import { absoluteUrl, noIndexMeta, SITE_NAME, socialMeta } from "@/lib/seo";
+import { noIndexMeta } from "@/lib/seo";
 
 type CommunityPageData = Awaited<ReturnType<typeof api.community.get>>;
 
@@ -570,6 +570,7 @@ const ChannelMessages = ({
 
 // oxlint-disable-next-line complexity -- The route coordinates loading, auth, checkout, and live channel state.
 const CommunityPage = () => {
+  const { refresh: refreshDirectory } = useCommunityDirectory();
   const { slug } = useParams({ from: "/communities/$slug" });
   const initialState = useLoaderData({ from: "/communities/$slug" });
   const navigate = useNavigate();
@@ -621,6 +622,7 @@ const CommunityPage = () => {
         if (sessionId) {
           try {
             await api.community.completePaidJoin(slug, sessionId);
+            await refreshDirectory();
             const refreshed = await api.community.get(slug);
             if (active) {
               setState(refreshed);
@@ -643,7 +645,7 @@ const CommunityPage = () => {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, refreshDirectory]);
 
   if (error) {
     return (
@@ -652,8 +654,8 @@ const CommunityPage = () => {
           Community unavailable
         </h1>
         <p className="mt-2">{error}</p>
-        <Link className="mt-5 inline-block text-emerald-400" to="/">
-          Return home
+        <Link className="mt-5 inline-block text-emerald-400" to="/communities">
+          Back to communities
         </Link>
       </div>
     );
@@ -703,6 +705,7 @@ const CommunityPage = () => {
       }
       const refreshed = await api.community.get(slug);
       setState(refreshed);
+      await refreshDirectory();
     } catch (joinError: unknown) {
       setError(
         joinError instanceof Error
@@ -715,7 +718,7 @@ const CommunityPage = () => {
 
   return (
     <DbProvider client={communityDbClient}>
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 py-6 lg:flex-row">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 lg:flex-row">
         <aside className="w-full shrink-0 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 lg:w-72">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -807,54 +810,18 @@ const CommunityPage = () => {
             No channels yet.
           </div>
         )}
-      </main>
+      </div>
     </DbProvider>
   );
 };
 
 export const Route = createFileRoute("/communities/$slug")({
   loader: ({ params }) => loadPublicCommunity(params.slug),
-  head: ({ loaderData, params }) => {
-    const communityName =
-      loaderData?.community.name ??
-      params.slug
-        .split("-")
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(" ");
-    const title = `${communityName} Betting Community | ${SITE_NAME}`;
-    const description =
-      loaderData?.community.description ??
-      `Join the ${communityName} betting community on ParlayPal to share picks, discuss live legs, and follow verified bet tracking.`;
-    const url = absoluteUrl(`/communities/${encodeURIComponent(params.slug)}`);
-    return {
-      links: [{ href: url, rel: "canonical" }],
-      meta: [
-        { title },
-        { content: description, name: "description" },
-        ...socialMeta({ description, title, url }),
-        ...(loaderData ? [] : [noIndexMeta]),
-      ],
-      scripts: loaderData
-        ? [
-            {
-              children: serializeJsonLd({
-                "@context": "https://schema.org",
-                "@type": "DiscussionForumPosting",
-                about: loaderData.community.name,
-                description,
-                headline: loaderData.community.name,
-                isPartOf: {
-                  "@type": "WebSite",
-                  name: SITE_NAME,
-                  url: "https://myparlaypal.com",
-                },
-                url,
-              }),
-              type: "application/ld+json",
-            },
-          ]
-        : [],
-    };
-  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: `${loaderData?.community.name ?? "Community"} | ParlayPal` },
+      noIndexMeta,
+    ],
+  }),
   component: CommunityPage,
 });

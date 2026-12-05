@@ -231,8 +231,22 @@ const normalizeParam = (value: unknown): postgres.ParameterOrJSON<never> => {
   if (value === undefined) {
     return null;
   }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
   return value as postgres.ParameterOrJSON<never>;
 };
+
+/** Postgres otherwise infers all-parameter CASE branches as text. */
+const bindParams = (
+  client: Pick<RawPostgresClient, "typed">,
+  values: readonly unknown[]
+) =>
+  values.map((value) =>
+    typeof value === "number"
+      ? client.typed(value, Number.isInteger(value) ? 20 : 1700)
+      : normalizeParam(value)
+  );
 
 export const createSqlDatabase = (
   source?: { HYPERDRIVE?: Hyperdrive } | string
@@ -251,7 +265,7 @@ export const createSqlDatabase = (
       const pgQuery = translateSqlForPostgres(query);
       const rows = await client.unsafe<T[]>(
         pgQuery,
-        params.map(normalizeParam)
+        bindParams(client, params)
       );
       return {
         meta: { changes: rows.count ?? rows.length },
@@ -307,7 +321,7 @@ export const createSqlDatabase = (
             // oxlint-disable-next-line no-await-in-loop -- Transactional batch executes statements sequentially.
             const rows = await tx.unsafe<T[]>(
               pgQuery,
-              statement.params.map(normalizeParam)
+              bindParams(tx, statement.params)
             );
             out.push({
               meta: { changes: rows.count ?? rows.length },

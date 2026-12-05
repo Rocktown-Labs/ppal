@@ -72,6 +72,7 @@ const resolveLegStatus = (
   return "ambiguous";
 };
 
+// oxlint-disable-next-line complexity -- Review controls share the loaded ticket and draft state.
 const TicketReviewComponent = () => {
   const { ticketId } = useParams({
     from: "/dashboard/tickets/$ticketId/review",
@@ -83,6 +84,8 @@ const TicketReviewComponent = () => {
   const [notificationInterval, setNotificationInterval] =
     useState<NotificationIntervalMinutes>(10);
   const [isLoading, setIsLoading] = useState(true);
+  const [isResolving, setIsResolving] = useState(false);
+  const [hasEdits, setHasEdits] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   // Accordion state: leg ids the user explicitly expanded/collapsed.
@@ -154,6 +157,7 @@ const TicketReviewComponent = () => {
   }, [ticketId]);
 
   const updateLegFields = (index: number, fields: Partial<EditableLeg>) => {
+    setHasEdits(true);
     setLegs((prev) => {
       const copy = [...prev];
       const current = copy[index];
@@ -252,6 +256,35 @@ const TicketReviewComponent = () => {
     );
   };
 
+  const handleRetryMatching = async () => {
+    setIsResolving(true);
+    try {
+      const { ticket: updated } = await api.tickets.resolve(ticketId);
+      if (!updated) {
+        toast.error("Ticket could not be loaded");
+        setIsResolving(false);
+        return;
+      }
+      setTicket(updated);
+      setLegs(
+        updated.legs.map((leg) => ({
+          ...leg,
+          displayDescription: leg.displayDescription ?? leg.rawDescription,
+        }))
+      );
+      toast.success(
+        "Provider matching refreshed. Unpublished lineups may need another retry later."
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not refresh provider matches"
+      );
+    }
+    setIsResolving(false);
+  };
+
   const handleSaveCorrections = async () => {
     setIsSaving(true);
     try {
@@ -259,6 +292,7 @@ const TicketReviewComponent = () => {
         legs,
         notificationIntervalMinutes: notificationInterval,
       });
+      setHasEdits(false);
       toast.success("Ticket legs updated successfully");
       setIsSaving(false);
     } catch (error) {
@@ -445,7 +479,7 @@ const TicketReviewComponent = () => {
             Verify Ticket Legs
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Review Gemini AI&apos;s extraction from your slip. Confirm players,
+            Review AI&apos;s extraction from your slip. Confirm players,
             markets, and targets before live game tracking begins.
           </p>
         </div>
@@ -824,6 +858,19 @@ const TicketReviewComponent = () => {
             </p>
           )}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRetryMatching}
+              disabled={isResolving || isSaving || isConfirming || hasEdits}
+              title={
+                hasEdits
+                  ? "Save corrections before retrying provider matching"
+                  : "Fetch available provider lineups and retry unresolved legs"
+              }
+              className="rounded-xl border border-zinc-700 px-4 py-2.5 text-xs text-zinc-300 disabled:opacity-50"
+            >
+              {isResolving ? "Matching…" : "Retry provider matching"}
+            </button>
             <Link
               to="/dashboard/tickets"
               className="rounded-xl border border-zinc-700 bg-zinc-800/60 px-4 py-2.5 text-xs font-semibold text-zinc-300 transition hover:border-zinc-600 hover:text-white"
@@ -836,6 +883,8 @@ const TicketReviewComponent = () => {
               onClick={handleConfirmAndStartTracking}
               disabled={
                 isConfirming ||
+                isSaving ||
+                isResolving ||
                 legs.length === 0 ||
                 legs.some(
                   (leg) =>

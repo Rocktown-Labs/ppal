@@ -42,7 +42,7 @@ const PLANS = {
     color: "zinc",
     features: [
       { bold: false, included: true, text: "5 tracked tickets / mo" },
-      { bold: false, included: true, text: "Instant Gemini slip scanning" },
+      { bold: false, included: true, text: "AI slip scanning" },
       { bold: false, included: true, text: "Real-time push alerts on hits" },
       { bold: false, included: false, text: "Advanced analytics & trends" },
     ],

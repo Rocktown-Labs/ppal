@@ -33,6 +33,10 @@ const createTestDatabase = (): SqlDatabase => {
       type TEXT NOT NULL,
       updated_at INTEGER
     );
+    CREATE TABLE sports_event_participants (
+      sports_event_id TEXT NOT NULL, participant_id TEXT NOT NULL,
+      UNIQUE(sports_event_id, participant_id)
+    );
     CREATE TABLE markets (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -62,16 +66,21 @@ const createTestDatabase = (): SqlDatabase => {
 
     INSERT INTO markets (id, name, slug, subject_type, value_type, updated_at)
     VALUES ('market:team_moneyline', 'Team Moneyline', 'team_moneyline', 'team', 'moneyline', 1000),
-           ('market:game_total', 'Game Total', 'game_total', 'game', 'numeric', 1000);
+           ('market:game_total', 'Game Total', 'game_total', 'game', 'numeric', 1000),
+           ('market:passing_yards', 'Passing Yards', 'passing_yards', 'player', 'numeric', 1000);
 
     INSERT INTO participants (id, league_id, name, provider, provider_participant_id, short_name, sport_id, type, updated_at)
     VALUES ('part:kc', 'league:nfl', 'Kansas City Chiefs', 'sportradar', 'sr:kc', 'KC', 'sport:football', 'team', 1000),
-           ('part:bal', 'league:nfl', 'Baltimore Ravens', 'sportradar', 'sr:bal', 'BAL', 'sport:football', 'team', 1000);
+           ('part:bal', 'league:nfl', 'Baltimore Ravens', 'sportradar', 'sr:bal', 'BAL', 'sport:football', 'team', 1000),
+           ('part:player', 'league:nfl', 'Patrick Mahomes', 'sportsapipro', 'p:15', 'P. Mahomes', 'sport:football', 'player', 1000);
 
     INSERT INTO sports_events (id, away_participant_id, home_participant_id, league_id, provider, provider_event_id, starts_at, status, updated_at)
     VALUES ('event:kc_bal', 'part:bal', 'part:kc', 'league:nfl', 'sportradar', 'sr:event:1', 1750000000000, 'scheduled', 1000);
   `);
 
+  sqlite.run(
+    "INSERT INTO sports_event_participants VALUES ('event:kc_bal', 'part:player')"
+  );
   return {
     prepare: (sql: string) => ({
       bind: (...args: unknown[]) => {
@@ -211,4 +220,64 @@ describe("ticket resolution service", () => {
     expect(resolution.marketId).toBe("market:game_total");
     expect(resolution.participantId).toBeNull();
   });
+});
+
+const playerLeg = {
+  confidence: 0.99,
+  description: "Patrick Mahomes over 250.5 passing yards",
+  eventHint: "Chiefs vs Ravens 2025-06-15",
+  league: "NFL",
+  market: "passing_yards",
+  marketComponents: [],
+  operator: "over" as const,
+  secondaryTargetValue: null,
+  sport: "football",
+  subjectName: "Patrick Mahomes",
+  subjectType: "player" as const,
+  targetValue: 250.5,
+};
+
+test("resolves a player through provider event participation rather than home/away team IDs", async () => {
+  const result = await resolveExtractedLeg(createTestDatabase(), playerLeg);
+  expect(result.resolverStatus).toBe("resolved");
+  expect(result.participantId).toBe("part:player");
+  expect(result.sportsEventId).toBe("event:kc_bal");
+});
+
+test("does not assign a known player to an unrelated matchup", async () => {
+  const db = createTestDatabase();
+  await db
+    .prepare("DELETE FROM sports_event_participants WHERE participant_id = ?")
+    .bind("part:player")
+    .run();
+  const result = await resolveExtractedLeg(db, playerLeg);
+  expect(result.resolverStatus).toBe("not_found");
+  expect(result.sportsEventId).toBeNull();
+});
+
+test("does not match a different date when the same teams play again", async () => {
+  const result = await resolveExtractedLeg(createTestDatabase(), {
+    ...playerLeg,
+    eventHint: "Chiefs vs Ravens 2025-06-16",
+  });
+  expect(result.resolverStatus).toBe("not_found");
+  expect(result.sportsEventId).toBeNull();
+});
+
+test("keeps multiple player matchups unresolved without a distinguishing hint", async () => {
+  const db = createTestDatabase();
+  await db
+    .prepare(`INSERT INTO sports_events (id, league_id, provider, provider_event_id, starts_at)
+    VALUES (?, ?, ?, ?, ?)`)
+    .bind("event:other", "league:nfl", "sportsapipro", "2", 1_750_001_000_000)
+    .run();
+  await db
+    .prepare("INSERT INTO sports_event_participants VALUES (?, ?)")
+    .bind("event:other", "part:player")
+    .run();
+  const result = await resolveExtractedLeg(db, {
+    ...playerLeg,
+    eventHint: null,
+  });
+  expect(result.sportsEventId).toBeNull();
 });

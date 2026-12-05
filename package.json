@@ -44,7 +44,10 @@
     "check": "ultracite check",
     "eval:extraction": "bun evals/extraction/run.ts",
     "fix": "ultracite fix",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:test": "bun scripts/dev-test.ts",
+    "test": "bun test packages/domain apps/server/tests",
+    "test:integration": "bun test apps/server/integration"
   },
   "dependencies": {
     "@ppal/env": "workspace:*",

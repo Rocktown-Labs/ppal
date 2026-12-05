@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { marketDefinitions } from "@ppal/contracts/markets";
 /* oxlint-disable no-await-in-loop -- Leg updates are serialized per event for deterministic settlement. */
 import { sportsPollQueueMessageSchema } from "@ppal/contracts/queues";
@@ -22,7 +24,7 @@ import {
   pollingDelayMs,
 } from "./sports-progress";
 
-interface EventRow {
+export interface EventRow {
   away_participant_id: string | null;
   away_score: number | null;
   home_participant_id: string | null;
@@ -124,12 +126,12 @@ export const collectRecords = (
     nestedPlayer &&
     (typeof nestedPlayer.id === "number" ||
       typeof nestedPlayer.id === "string") &&
-    record.statistics
+    (nestedPlayer.name || nestedPlayer.full_name)
   ) {
     records.push({
       ...nestedPlayer,
       id: String(nestedPlayer.id),
-      statistics: record.statistics,
+      statistics: record.statistics ?? {},
     });
     return;
   }
@@ -175,16 +177,17 @@ export const normalizeStatus = (
   summary: Record<string, unknown>,
   previous: SportsEventStatus
 ): SportsEventStatus => {
-  const eventObj = asRecord(summary.event);
-  const game = asRecord(summary.game);
-  const eventStatus = asRecord(summary.sport_event_status);
-  const statusObj = asRecord(eventObj?.status ?? summary.status);
+  const data = asRecord(summary.data) ?? summary;
+  const eventObj = asRecord(data.event) ?? data;
+  const game = asRecord(data.game);
+  const eventStatus = asRecord(data.sport_event_status);
+  const statusObj = asRecord(eventObj?.status ?? data.status);
   const raw = String(
     statusObj?.type ??
       game?.status ??
       eventStatus?.status ??
       eventStatus?.match_status ??
-      (typeof summary.status === "string" ? summary.status : "") ??
+      (typeof data.status === "string" ? data.status : "") ??
       ""
   ).toLowerCase();
   if (["inprogress", "live", "started", "pause"].includes(raw)) {
@@ -206,15 +209,16 @@ export const summaryScores = (
   summary: Record<string, unknown>,
   event: EventRow
 ): { away: number | null; home: number | null } => {
-  const eventObj = asRecord(summary.event);
-  const game = asRecord(summary.game);
+  const data = asRecord(summary.data) ?? summary;
+  const eventObj = asRecord(data.event) ?? data;
+  const game = asRecord(data.game);
   const home = asRecord(
     eventObj?.homeScore ?? summary.homeScore ?? game?.home ?? summary.home
   );
   const away = asRecord(
     eventObj?.awayScore ?? summary.awayScore ?? game?.away ?? summary.away
   );
-  const eventStatus = asRecord(summary.sport_event_status);
+  const eventStatus = asRecord(data.sport_event_status);
   return {
     away:
       findNumber(away, ["current", "display", "points", "runs", "score"]) ??
@@ -249,7 +253,7 @@ const participantName = (record: Record<string, unknown>): string => {
   return `${first} ${last}`.trim();
 };
 
-const upsertObservedParticipants = async (
+export const upsertObservedParticipants = async (
   event: EventRow,
   records: Record<string, unknown>[],
   workerEnv: Env
@@ -288,6 +292,17 @@ const upsertObservedParticipants = async (
       });
     if (statements.length > 0) {
       await getDb(workerEnv).batch(statements);
+      await getDb(workerEnv).batch(
+        values.slice(start, start + 100).map(([providerId]) =>
+          getDb(workerEnv)
+            .prepare(
+              `INSERT INTO sports_event_participants (sports_event_id, participant_id, updated_at)
+             SELECT ?, id, ? FROM participants WHERE provider = ? AND provider_participant_id = ?
+             ON CONFLICT(sports_event_id, participant_id) DO UPDATE SET updated_at = excluded.updated_at`
+            )
+            .bind(event.id, Date.now(), SPORTSAPI_PRO_PROVIDER, providerId)
+        )
+      );
     }
   }
 };
@@ -301,17 +316,28 @@ const positiveNumber = (
 };
 
 export const acquireSportsApiBudget = async (
-  workerEnv: Env
+  workerEnv: Env,
+  waitForQps = false
 ): Promise<ProductBudgetDecision> => {
   const namespace = workerEnv.SPORTRADAR_PRODUCT_BUDGET;
   const stub = namespace.get(namespace.idFromName("sportsapipro:global"));
-  return await stub.acquire({
+  const decision = await stub.acquire({
     qps: positiveNumber(workerEnv.SPORTSAPI_PRO_QPS, 2),
     rollingQuota: Math.floor(
       positiveNumber(workerEnv.SPORTSAPI_PRO_DAILY_QUOTA, 100)
     ),
     rollingWindowMs: 24 * 60 * 60 * 1000,
   });
+  if (
+    waitForQps &&
+    !decision.granted &&
+    decision.remaining > 0 &&
+    decision.retryAfterMs <= 2000
+  ) {
+    await delay(decision.retryAfterMs + 10);
+    return await acquireSportsApiBudget(workerEnv);
+  }
+  return decision;
 };
 
 const parseRateLimitResetMs = (rawHeader: string | null): number | null => {
@@ -390,7 +416,7 @@ const fetchSummary = async (
   let hashInput = match.text;
 
   if (needsPlayerBoxscore) {
-    const lineupBudget = await acquireSportsApiBudget(workerEnv);
+    const lineupBudget = await acquireSportsApiBudget(workerEnv, true);
     if (lineupBudget.granted) {
       try {
         const lineups = await fetchSportsApiJson(
@@ -918,9 +944,9 @@ export const processSportsMessage = async (
             result.status === "void");
         await getDb(workerEnv)
           .prepare(
-            `UPDATE tickets SET result_source = CASE WHEN ? THEN 'historical_provider' ELSE result_source END,
-         settled_at = ?, status = ?, updated_at = ?, verification_status = CASE WHEN ? THEN 'verified' ELSE verification_status END,
-         verified_at = CASE WHEN ? THEN ? ELSE verified_at END, version = version + 1 WHERE id = ?`
+            `UPDATE tickets SET result_source = CASE WHEN ? = 1 THEN 'historical_provider' ELSE result_source END,
+         settled_at = ?, status = ?, updated_at = ?, verification_status = CASE WHEN ? = 1 THEN 'verified' ELSE verification_status END,
+         verified_at = CASE WHEN ? = 1 THEN ? ELSE verified_at END, version = version + 1 WHERE id = ?`
           )
           .bind(
             Number(providerVerified),
@@ -949,6 +975,16 @@ export const processSportsMessage = async (
         workerEnv,
       });
     }
+  } catch (error) {
+    // Final scores can arrive before player box scores. Queue redelivery uses
+    // the old lease, so also schedule a fresh lease instead of stranding a leg.
+    await getDb(workerEnv)
+      .prepare(
+        "UPDATE sports_events SET next_poll_at = ?, updated_at = ? WHERE id = ? AND poll_lease_until = ?"
+      )
+      .bind(Date.now() + 2 * 60 * 1000, Date.now(), event.id, leaseToken)
+      .run();
+    throw error;
   } finally {
     try {
       await releaseEventLease(event.id, leaseToken, workerEnv);
@@ -966,7 +1002,7 @@ export const enqueueDueSportsEvents = async (workerEnv: Env): Promise<void> => {
       `UPDATE sports_events SET poll_lease_until = ?, updated_at = ?
      WHERE id IN (
        SELECT e.id FROM sports_events e
-       WHERE e.status IN ('scheduled', 'live') AND e.next_poll_at <= ?
+       WHERE e.status IN ('scheduled', 'live', 'final', 'cancelled') AND e.next_poll_at <= ?
          AND (e.poll_lease_until IS NULL OR e.poll_lease_until < ?)
          AND EXISTS (
            SELECT 1 FROM tracking_subscriptions s
@@ -986,4 +1022,48 @@ export const enqueueDueSportsEvents = async (workerEnv: Env): Promise<void> => {
       contentType: "json" as const,
     }))
   );
+};
+
+const LINEUPS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** Hydrate pregame rosters before resolving a slip; never infer a player's team. */
+export const ensureEventLineupsHydrated = async (
+  event: EventRow & { lineups_synced_at: number | null },
+  workerEnv: Env
+): Promise<void> => {
+  const now = Date.now();
+  if (
+    !workerEnv.SPORTSAPI_PRO_API_KEY?.trim() ||
+    (event.lineups_synced_at !== null &&
+      now - event.lineups_synced_at < LINEUPS_CACHE_TTL_MS)
+  ) {
+    return;
+  }
+  const budget = await acquireSportsApiBudget(workerEnv, true);
+  if (!budget.granted) {
+    return;
+  }
+  let syncedAt = now;
+  try {
+    const { payload } = await fetchSportsApiJson(
+      buildSportsApiLineupsPath(
+        sportSlugFromId(event.sport_id),
+        event.provider_event_id
+      ),
+      workerEnv
+    );
+    const records: Record<string, unknown>[] = [];
+    collectRecords(payload, records);
+    await upsertObservedParticipants(event, records, workerEnv);
+    if (records.length === 0) {
+      syncedAt = now - LINEUPS_CACHE_TTL_MS + 30_000;
+    }
+  } catch {
+    // Pregame lineups may be unpublished; allow an explicit retry after 30 seconds.
+    syncedAt = now - LINEUPS_CACHE_TTL_MS + 30_000;
+  }
+  await getDb(workerEnv)
+    .prepare("UPDATE sports_events SET lineups_synced_at = ? WHERE id = ?")
+    .bind(syncedAt, event.id)
+    .run();
 };

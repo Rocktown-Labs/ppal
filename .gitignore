@@ -72,3 +72,6 @@ temp
 
 # Local MCP server config contains live API keys
 .mcp.json
+
+# Browser verification artifacts
+.playwright-mcp/

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   resolveSportSlugFromHint,
+  scheduleEvents,
   toSportsApiSportPath,
 } from "../src/services/schedules";
 import {
@@ -106,4 +107,44 @@ describe("SportsAPI Pro V2 provider normalization", () => {
     expect(resolveSportSlugFromHint("Premier League", null)).toBe("soccer");
     expect(toSportsApiSportPath("football")).toBe("american-football");
   });
+});
+
+test("hydrates nested pregame lineup players even before statistics exist", () => {
+  const records: Record<string, unknown>[] = [];
+  collectRecords(
+    {
+      data: {
+        home: {
+          players: [
+            { player: { id: 123, name: "Pregame Player" }, statistics: null },
+          ],
+        },
+        supportStaff: [{ id: 44, name: "Coach" }],
+      },
+      success: true,
+    },
+    records
+  );
+  expect(records).toEqual([
+    { id: "123", name: "Pregame Player", statistics: {} },
+  ]);
+  expect(findNumber(records[0], ["points"])).toBeNull();
+});
+
+test("reads match status and scores from the real V2 data.event envelope", () => {
+  const payload = {
+    data: {
+      event: {
+        awayScore: { current: 98 },
+        homeScore: { current: 107 },
+        status: { type: "finished" },
+      },
+    },
+    success: true,
+  };
+  expect(normalizeStatus(payload, "scheduled")).toBe("final");
+  expect(summaryScores(payload, event)).toEqual({ away: 98, home: 107 });
+  expect(scheduleEvents({ data: { events: [{ id: 1 }] } })).toEqual([
+    { id: 1 },
+  ]);
 });

@@ -35,11 +35,11 @@ export const marketDefinitions = {
   },
   player_passing_touchdowns: {
     name: "Player Passing Touchdowns",
-    statKeys: ["passing_touchdowns"],
+    statKeys: ["passing_touchdowns", "passingTouchdowns"],
   },
   player_passing_yards: {
     name: "Player Passing Yards",
-    statKeys: ["passing_yards"],
+    statKeys: ["passing_yards", "passingYards"],
   },
   player_points: { name: "Player Points", statKeys: ["points"] },
   player_points_assists: {
@@ -62,12 +62,12 @@ export const marketDefinitions = {
   },
   player_receiving_yards: {
     name: "Player Receiving Yards",
-    statKeys: ["receiving_yards"],
+    statKeys: ["receiving_yards", "receivingYards"],
   },
   player_runs: { name: "Player Runs", statKeys: ["runs", "total"] },
   player_rushing_yards: {
     name: "Player Rushing Yards",
-    statKeys: ["rushing_yards"],
+    statKeys: ["rushing_yards", "rushingYards"],
   },
   player_shots: { name: "Player Shots", statKeys: ["shots"] },
   player_shots_on_target: {
@@ -84,7 +84,7 @@ export const marketDefinitions = {
   },
   player_three_pointers_made: {
     name: "Player Three-Pointers Made",
-    statKeys: ["three_points_made"],
+    statKeys: ["three_points_made", "threePointsMade"],
   },
   player_total_shots: {
     name: "Player Total Shots",

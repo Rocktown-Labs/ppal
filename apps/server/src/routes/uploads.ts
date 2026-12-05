@@ -90,9 +90,9 @@ export const createUploadRoutes = (auth: Auth) =>
         const existing = await getDb()
           .prepare(
             `SELECT id FROM uploads
-         WHERE usage_reservation_key = ? AND user_id = ?`
+         WHERE (usage_reservation_key = ? OR sha256 = ?) AND user_id = ?`
           )
-          .bind(scopedIdempotencyKey, user.id)
+          .bind(scopedIdempotencyKey, input.sha256.toLowerCase(), user.id)
           .first<{ id: string }>();
         if (existing) {
           const row = await selectUpload(getDb(), existing.id, user.id);

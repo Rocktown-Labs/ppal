@@ -206,7 +206,7 @@ const TrackingModePicker = ({
           <p className="text-xs font-bold text-white">Live Tracking Mode</p>
           <p className="mt-0.5 text-[11px] text-zinc-400">
             For tonight&apos;s or upcoming games. We&apos;ll poll real-time
-            Sportradar feeds and push milestone updates as legs hit.
+            SportsAPI Pro feeds and push milestone updates as legs hit.
           </p>
         </div>
       </button>
@@ -354,8 +354,8 @@ const TicketUploadComponent = () => {
           Upload Bet Slip
         </h1>
         <p className="mt-1 text-xs text-zinc-400">
-          Drop in a screenshot from FanDuel, DraftKings, BetMGM, or Caesars.
-          Gemini extracts every player, target, and market in seconds.
+          Drop in a screenshot from FanDuel, DraftKings, BetMGM, or Caesars. AI
+          extracts every player, target, and market in seconds.
         </p>
       </div>
 

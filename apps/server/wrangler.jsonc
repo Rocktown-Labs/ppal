@@ -11,6 +11,9 @@
       "id": "033d0062b76344798349763abeadc5a9",
     },
   ],
+  "analytics_engine_datasets": [
+    { "binding": "ANALYTICS", "dataset": "ppal_events" },
+  ],
   "r2_buckets": [
     {
       "binding": "R2_AVATARS",

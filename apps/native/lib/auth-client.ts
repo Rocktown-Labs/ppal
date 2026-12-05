@@ -23,7 +23,7 @@ export const authClient = createAuthClient({
             origin.startsWith("http://localhost") ||
             origin.startsWith("http://127.0.0.1"))
         ) {
-          context.headers.set("origin", "https://myparlaypal.com");
+          context.headers.set("origin", appSchemeOrigin);
         }
       } else if (context.headers && typeof context.headers === "object") {
         const headers = context.headers as Record<string, string>;
@@ -35,7 +35,7 @@ export const authClient = createAuthClient({
             origin.startsWith("http://localhost") ||
             origin.startsWith("http://127.0.0.1"))
         ) {
-          headers.origin = "https://myparlaypal.com";
+          headers.origin = appSchemeOrigin;
         }
       }
     },

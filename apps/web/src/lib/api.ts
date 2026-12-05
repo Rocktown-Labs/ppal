@@ -565,7 +565,6 @@ export const api = {
       }
       return res.json();
     },
-
     confirm: async (ticketId: string) => {
       const res = await client.api.v1.tickets[":ticketId"].confirm.$post({
         param: { ticketId },
@@ -575,7 +574,6 @@ export const api = {
       }
       return res.json();
     },
-
     delete: async (ticketId: string) => {
       const res = await client.api.v1.tickets[":ticketId"].$delete({
         param: { ticketId },
@@ -585,7 +583,6 @@ export const api = {
       }
       return null;
     },
-
     get: async (ticketId: string) => {
       const res = await client.api.v1.tickets[":ticketId"].$get({
         param: { ticketId },
@@ -595,7 +592,6 @@ export const api = {
       }
       return res.json();
     },
-
     list: async (params?: { cursor?: string; limit?: number }) => {
       const res = await client.api.v1.tickets.$get({
         query: {
@@ -608,7 +604,6 @@ export const api = {
       }
       return res.json();
     },
-
     manualSettlement: async (
       ticketId: string,
       payload: ManualVerificationRequest
@@ -624,7 +619,15 @@ export const api = {
       }
       return res.json();
     },
-
+    resolve: async (ticketId: string) => {
+      const res = await client.api.v1.tickets[":ticketId"].resolve.$post({
+        param: { ticketId },
+      });
+      if (!res.ok) {
+        throw await toError(res);
+      }
+      return res.json();
+    },
     review: async (ticketId: string, payload: ReviewTicketRequest) => {
       const res = await client.api.v1.tickets[":ticketId"].review.$patch({
         json: payload,
@@ -635,7 +638,6 @@ export const api = {
       }
       return res.json();
     },
-
     timeline: async (ticketId: string) => {
       const res = await client.api.v1.tickets[":ticketId"].timeline.$get({
         param: { ticketId },
