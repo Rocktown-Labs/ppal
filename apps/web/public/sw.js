@@ -1,5 +1,8 @@
-const OFFLINE_CACHE = "parlaypal-offline-v1";
-const OFFLINE_URL = "/offline.html";
+const OFFLINE_CACHE = "parlaypal-offline-v2";
+// Cloudflare serves public/offline.html at the clean URL and 307-redirects
+// the .html path. Browsers refuse a redirected response for a navigation, so
+// precache the final URL, not the file name.
+const OFFLINE_URL = "/offline";
 
 // Precache only the offline page. Nothing else is cached: tickets and scores
 // are live data, and a stale copy would be worse than an honest offline page.
