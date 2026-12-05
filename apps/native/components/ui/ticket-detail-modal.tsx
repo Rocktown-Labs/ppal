@@ -147,7 +147,7 @@ export function TicketDetailModal({
                 <Text className="mt-0.5 text-xs font-bold text-emerald-400">
                   Live API
                 </Text>
-                <Text className="text-[9px] text-zinc-400">Sportradar</Text>
+                <Text className="text-[9px] text-zinc-400">SportsAPI Pro</Text>
               </View>
             </View>
           </GlassCard>

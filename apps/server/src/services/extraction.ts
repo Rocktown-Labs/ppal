@@ -5,10 +5,7 @@ import type { SqlDatabase, SqlPreparedStatement } from "@ppal/db";
 import { getDb } from "../lib/database";
 import { refreshHistoricalBatch } from "./historical-imports";
 import { publishNotification } from "./notifications";
-import {
-  ensureSportScheduleHydrated,
-  resolveSportSlugFromHint,
-} from "./schedules";
+import { hydrateCatalogForLegs } from "./ticket-hydration";
 import { resolveExtractedLeg } from "./ticket-resolution";
 import {
   applySettledOverride,
@@ -38,36 +35,6 @@ interface UploadRow {
   user_id: string;
 }
 
-const ISO_DATE_PATTERN = /\d{4}-\d{2}-\d{2}/u;
-
-const hydrateSchedulesForExtraction = async (
-  extraction: ExtractionResult,
-  workerEnv: Env
-): Promise<void> => {
-  const seen = new Set<string>();
-  const targets: { date?: string; sportSlug: string }[] = [];
-  for (const leg of extraction.legs) {
-    const sportSlug = resolveSportSlugFromHint(leg.sport, leg.league);
-    if (!sportSlug) {
-      continue;
-    }
-    const rawDate = leg.eventHint?.match(ISO_DATE_PATTERN)?.[0];
-    const key = `${sportSlug}:${rawDate ?? "today"}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      targets.push({ date: rawDate, sportSlug });
-    }
-  }
-  for (const target of targets) {
-    // oxlint-disable-next-line no-await-in-loop -- Hydrate distinct sport schedules sequentially to respect QPS.
-    await ensureSportScheduleHydrated({
-      date: target.date,
-      sportSlug: target.sportSlug,
-      workerEnv,
-    });
-  }
-};
-
 const createTicketStatements = async ({
   db,
   extraction,
@@ -84,7 +51,7 @@ const createTicketStatements = async ({
   workerEnv: Env;
 }): Promise<SqlPreparedStatement[]> => {
   try {
-    await hydrateSchedulesForExtraction(extraction, workerEnv);
+    await hydrateCatalogForLegs(extraction.legs, workerEnv);
   } catch {
     // Schedule hydration is best-effort and must never fail ticket creation.
   }

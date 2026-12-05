@@ -11,9 +11,9 @@
 
 ## 1. Product Overview
 
-**ParlayPal** is a sports tracking and community application with web, API, and Expo mobile workspaces. The platform brings together event data, ticket records, notifications, user billing, and community features. A shared event polling service consumes Sportradar data, while deterministic settlement logic updates tracked outcomes from the same event source.
+**ParlayPal** is a sports tracking and community application with web, API, and Expo mobile workspaces. The platform brings together event data, ticket records, notifications, user billing, and community features. A shared event polling service consumes SportsAPI Pro V2 data, while deterministic settlement logic updates tracked outcomes from the same event source.
 
-The repository is designed for a Cloudflare edge deployment: the web application and Hono API use D1 for runtime data, private R2 objects for uploads, and Cloudflare Queues for asynchronous work.
+The repository is designed for a Cloudflare edge deployment: the web application and Hono API use PlanetScale Postgres through Hyperdrive for runtime data, private R2 objects for uploads, and Cloudflare Queues for asynchronous work.
 
 ## 2. System Architecture
 
@@ -25,11 +25,11 @@ Web (TanStack Start)         Mobile (Expo / React Native)
                                 │
            ┌────────────────────┼───────────────────┐
            ▼                    ▼                   ▼
-      Cloudflare D1        Private R2          Queues + DLQ
+      Postgres/Hyperdrive   Private R2          Queues + DLQ
        Drizzle ORM       verified uploads    async processing
                                 │
                                 ▼
-                     Sportradar event polling
+                     SportsAPI Pro V2 polling
                        and ticket settlement
 ```
 
@@ -38,12 +38,12 @@ Web (TanStack Start)         Mobile (Expo / React Native)
 | Web | React, TanStack Start, TanStack Router |
 | Native | Expo / React Native |
 | API | Hono on Cloudflare Workers |
-| Database | Cloudflare D1 with Drizzle ORM and forward-only SQL migrations |
+| Database | PlanetScale Postgres through Cloudflare Hyperdrive, Drizzle ORM, and forward-only migrations |
 | Authentication | Better Auth |
 | Billing | Stripe through Better Auth and RevenueCat entitlement webhooks |
 | File storage | Private Cloudflare R2 objects with SHA-256 verification |
 | Background work | Cloudflare Queues and dead-letter queues |
-| Sports data | Sportradar polling and deterministic settlement |
+| Sports data | SportsAPI Pro V2 demand-driven schedules, lineups, and shared event polling |
 | Workspace | Bun and Turborepo |
 
 ## 3. Product Capabilities
@@ -85,7 +85,7 @@ ppal/
 │   ├── api/                 # Shared API contracts
 │   ├── auth/                # Better Auth setup
 │   ├── contracts/           # Shared domain contracts
-│   ├── db/                  # D1 schema, migrations, and Better Auth credential-column encryption
+│   ├── db/                  # Postgres schema, migrations, and credential-column encryption
 │   ├── domain/              # Shared tracking domain logic
 │   ├── env/                 # Runtime environment validation
 │   ├── infra/               # Alchemy Cloudflare resources
@@ -101,51 +101,81 @@ ppal/
 - Cloudflare / Alchemy credentials when deploying or working against remote services
 - Xcode or Android Studio for local native builds
 
-Install the workspace and start web plus API development:
+For real-ticket testing, both clients must use the same API and database. Copy the environment examples:
 
 ```bash
 bun install
-bun run dev
+cp apps/server/.env.example apps/server/.dev.vars
+cp apps/web/.env.example apps/web/.env
+cp apps/native/.env.example apps/native/.env
 ```
 
-The web app is served at `http://127.0.0.1:3001` and the local API at `http://127.0.0.1:3000`. Keeping both on `127.0.0.1` preserves the Better Auth same-site cookie boundary. To start native development:
+In `apps/server/.dev.vars`, configure a **dedicated test Postgres** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `OPERATIONS_API_TOKEN`, and `SPORTSAPI_PRO_API_KEY`. Match `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` to your provider plan. Never put provider keys or database passwords in client environment variables.
+
+Start your Postgres database, then:
 
 ```bash
-bun run dev:native
+bun run dev:test
 ```
 
-Run local D1 migrations and seed demo data with:
+This applies Postgres migrations, starts web + API + Expo, supplies the same API target to both clients, and triggers the local scheduled handler every 10 seconds. Without the scheduler, local event polling and stale-upload recovery do not run automatically. Web is at **http://127.0.0.1:3001**, API at **http://127.0.0.1:3000**. Use email/password with a real test account; the mobile demo account uses fixtures and cannot upload tickets.
+
+For a physical phone on your LAN:
 
 ```bash
-bun run db:migrate:local
-bun run demo:seed
+PPAL_MOBILE_API_URL=http://YOUR_COMPUTER_LAN_IP:3000 bun run dev:test
 ```
 
-Migrations are forward-only SQL under `packages/db/src/migrations/<timestamp>_<name>/migration.sql`. Add a new migration directory for schema changes; do not run `drizzle-kit generate` against the Alchemy recursive migration layout.
+For the Android emulator, use `http://10.0.2.2:3000` instead. iOS Simulator can use the default `127.0.0.1`. The local API listens on all interfaces so your phone can reach it. Restart Expo after changing its API target. For web + API only, use `bun run dev:test --web-only`.
+
+Extraction uses the **Cloudflare Workers AI binding** (Gemma and Clef, plus PDF conversion); Wrangler needs Cloudflare authentication for those remote AI calls. A missing Gemini key is unrelated to the current extractor. `wrangler login` is appropriate here because this existing project has a `wrangler.jsonc`.
+
+Plain `bun run dev` starts web + API without migration or scheduler setup. Export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` with the test database URL first. `bun run dev:native` starts Expo alone using `apps/native/.env`. The web development proxy forwards `/api` to the local API to keep session cookies first-party.
+
+Postgres migrations live in `packages/db/src/pg-migrations`. After schema edits, use `bun run db:generate`; apply them with `DATABASE_URL=... bun run db:migrate`. The old `src/migrations` directory contains legacy SQLite migrations and is not used by the current backend.
+
+### Real-ticket smoke test
+
+1. Sign in to web and mobile using the same test account.
+2. On web, upload a team moneyline/spread screenshot. Review the extracted selections, confirm, and verify that mobile shows the same ticket.
+3. On mobile, select a player-prop screenshot or PDF. Check the actual extracted player, operator, and target; correct catalog matches if needed, then save and confirm.
+4. If pregame lineups are unavailable, keep the ticket in review and use **Retry provider matching** later. Missing data stays unresolved; the app does not invent a player/event match or a zero statistic.
+5. With the scheduler running, verify a provider observation updates both clients and a finished game settles the ticket. The default account cap is 100 upstream requests/day; raising it requires a matching provider plan.
+6. Try an unsupported file, a failed upload, and a failed review save. Errors should preserve the selected file or draft and allow a retry without creating duplicate tickets.
+
+Fixture verification (`bun run test`) covers provider shapes, pregame players without statistics, player/event associations, dates, ambiguity, and settlement rules. It does not prove the validity of a live API key or guarantee roster coverage for every sport/market.
+
+For the full API lifecycle against an isolated, migrated local Postgres database:
+
+```bash
+TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/parlaypal_test bun run test:integration
+```
+
+This runs real upload/review/confirmation routes and SQL with in-memory R2/queue/AI/provider fixtures, including one shared provider poll and settlement for team and player tickets. Use an empty test database; the suite seeds the sports catalog and removes its test user and events.
 
 ## 6. Useful Commands
 
 | Command | Purpose |
 | --- | --- |
-| `bun run dev` | Start the web app and API |
+| `bun run dev:test` | Migrate the test database; start web, API, mobile, and local scheduler |
+| `bun run dev` | Start web + API with manually configured bindings |
 | `bun run dev:web` / `bun run dev:server` | Start one web or server workspace |
 | `bun run dev:native` | Start the Expo app |
 | `bun run build` | Build configured workspaces |
 | `bun run check-types` | Type-check workspaces |
 | `bun run check` | Run Ultracite checks |
 | `bun test packages/domain apps/server/tests` | Run the domain and server test suites |
-| `bun run db:migrate:local` | Apply local D1 migrations |
-| `bun run demo:seed` | Seed local demo data |
+| `bun run db:migrate` | Apply Postgres migrations to `DATABASE_URL` |
 | `bun run deploy` | Deploy the selected Alchemy stage |
 | `bun run destroy` | Destroy the selected Alchemy stage |
 
 ## 7. Deployment & Configuration
 
-Alchemy provisions the web app and Hono Worker, D1, R2, Queues, Analytics Engine, and related Cloudflare resources. Set up local Cloudflare authentication with `cd packages/infra && bun alchemy profile edit --add Cloudflare`; Alchemy stores the credential in its local profile. For local Alchemy deployment, copy `packages/infra/.env.example` to `packages/infra/.env` and never commit it.
+Alchemy provisions the web app and Hono Worker, Hyperdrive, R2, Queues, Analytics Engine, and related Cloudflare resources. Set up local Cloudflare authentication with `cd packages/infra && bun alchemy profile edit --add Cloudflare`; Alchemy stores the credential in its local profile. For local Alchemy deployment, copy `packages/infra/.env.example` to `packages/infra/.env` and never commit it.
 
-GitHub Actions keeps preview and production secrets in separate GitHub Environments. Production deploys require the configured workflow dispatch and environment approval. Production uses `myparlaypal.com` for the TanStack app and `api.myparlaypal.com` for the Hono Worker; pull request previews use `pr-<number>.myparlaypal.com` and `api-pr-<number>.myparlaypal.com`.
+GitHub Actions keeps preview and production secrets in separate GitHub Environments. Production deploys require the configured workflow dispatch and environment approval. The workflow runs Postgres migrations before deployment. Configure `DATABASE_URL` and `SPORTSAPI_PRO_API_KEY` in the selected GitHub Environment, plus the required auth/encryption secrets. Configure provider limits using the `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` environment variables. Production uses `myparlaypal.com` for the TanStack app and `api.myparlaypal.com` for the Hono Worker; pull request previews use `pr-<number>.myparlaypal.com` and `api-pr-<number>.myparlaypal.com`.
 
-Scope the Cloudflare deployment token to the target account and the `myparlaypal.com` zone. Grant only the edit/read permissions needed for Workers Scripts, D1, R2, Queues, Analytics Engine, and Workers Routes. The workflow pins the zone ID (`f982a1aacdf38eb2657092788c32d113`); `CLOUDFLARE_ZONE_ID` can override the repository variable if the zone changes. An R2 S3 access key is not a Cloudflare API token.
+Scope the Cloudflare deployment token to the target account and the `myparlaypal.com` zone. Grant only the edit/read permissions needed for Workers Scripts, Hyperdrive, R2, Queues, Analytics Engine, and Workers Routes. The workflow pins the zone ID (`f982a1aacdf38eb2657092788c32d113`); `CLOUDFLARE_ZONE_ID` can override the repository variable if the zone changes. An R2 S3 access key is not a Cloudflare API token.
 
 Browser push is opt-in from Dashboard → Settings. Add `WEB_PUSH_VAPID_PRIVATE_KEY` as a secret and `WEB_PUSH_VAPID_PUBLIC_KEY` as an environment variable in both the `preview` and `production` environments. Generate the key pair locally with:
 

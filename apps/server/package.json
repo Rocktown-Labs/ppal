@@ -3,11 +3,10 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "dev": "wrangler dev --port 3000 --ip 127.0.0.1",
+    "dev": "wrangler dev --port 3000 --ip 0.0.0.0 --test-scheduled",
     "build": "tsdown",
     "check-types": "tsc -b",
     "compile": "bun build --compile --minify --sourcemap --bytecode ./src/index.ts --outfile server",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:seed-demo": "bun scripts/seed-demo.ts",
     "migrate:laravel:export": "bun scripts/export-laravel.ts",
     "smoke": "bun scripts/smoke-api.ts",

@@ -339,8 +339,8 @@ const PublicProfileComponent = () => {
           </div>
           <p className="text-xs leading-relaxed text-zinc-300">
             All win rates on ParlayPal are computed automatically from uploaded
-            slip screenshots verified by Gemini Vision and evaluated by live
-            Sportradar game data. Users cannot manually mark a bet as won or
+            slip screenshots verified by AI extraction and evaluated by live
+            SportsAPI Pro game data. Users cannot manually mark a bet as won or
             delete losing slips from their public record.
           </p>
         </div>

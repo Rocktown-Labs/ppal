@@ -500,7 +500,7 @@ const TicketDetailComponent = () => {
           <p className="mt-1 font-mono text-[11px] text-zinc-500">
             {ticket.resultSource
               ? ticket.resultSource.replace("_", " ")
-              : "Sportradar Feed"}
+              : "SportsAPI Pro Feed"}
           </p>
         </div>
       </div>

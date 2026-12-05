@@ -1,5 +1,4 @@
-import { createClient, type InferResponseType } from "@ppal/api";
-import { env } from "@ppal/env/native";
+import type { InferResponseType } from "@ppal/api";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -7,40 +6,8 @@ import {
   isDemoUser,
   useAppState,
 } from "@/lib/app-state";
-import { authClient } from "@/lib/auth-client";
-
-/**
- * Fetch wrapper that attaches the better-auth session cookie from the
- * @better-auth/expo SecureStore jar to every RPC call so authenticated
- * endpoints resolve the session on native, where fetch has no cookie jar.
- */
-const sessionCookieFetch: typeof fetch = async (input, init) => {
-  const headers = new Headers(init?.headers);
-  try {
-    const cookie = await authClient.getCookie();
-    if (cookie && !headers.has("cookie")) {
-      headers.set("cookie", cookie);
-    }
-  } catch {
-    // No stored session yet; the request proceeds unauthenticated.
-  }
-  const origin = headers.get("origin");
-  if (
-    origin &&
-    (origin.startsWith("exp://") ||
-      origin.startsWith("http://localhost") ||
-      origin.startsWith("http://127.0.0.1"))
-  ) {
-    headers.set("origin", "https://myparlaypal.com");
-  }
-  return fetch(input, { ...init, headers });
-};
-
-// Typed Hono RPC client pointing at EXPO_PUBLIC_SERVER_URL. Request and
-// response shapes are inferred from the server's exported AppType.
-export const client = createClient(env.EXPO_PUBLIC_SERVER_URL, {
-  fetch: sessionCookieFetch,
-});
+import { client } from "./rpc-client";
+export { client } from "./rpc-client";
 
 type TicketsPayload = InferResponseType<
   typeof client.api.v1.tickets.$get,
@@ -1481,15 +1448,6 @@ const toMobileNotification = (
   title: item.title,
 });
 
-const EMPTY_METRICS: MobileMetrics = {
-  activeTicketsCount: 0,
-  activeValueAtRisk: 0,
-  cashedTicketsCount: 0,
-  netProfitUnits: "0.0u",
-  streak: 0,
-  winRatePercent: 0,
-};
-
 // ---------------------------------------------------------------------------
 // Data hooks
 //
@@ -1509,21 +1467,15 @@ export function useDashboardData() {
       if (isDemo) {
         return { metrics: MOCK_METRICS, tickets: MOCK_TICKETS };
       }
-      try {
-        const res = await client.api.v1.tickets.$get({
-          query: { limit: "100" },
-        });
-        if (res.ok) {
-          const { tickets } = await res.json();
-          const mapped = tickets.map(toMobileTicket);
-          return { metrics: deriveMetrics(mapped), tickets: mapped };
-        }
-      } catch {
-        // Network hiccup: show the empty state rather than fake tickets.
+      const res = await client.api.v1.tickets.$get({ query: { limit: "100" } });
+      if (!res.ok) {
+        throw new Error("Could not load tickets. Check your connection and sign in again if needed.");
       }
-      return { metrics: EMPTY_METRICS, tickets: [] };
+      const { tickets } = await res.json();
+      const mapped = tickets.map(toMobileTicket);
+      return { metrics: deriveMetrics(mapped), tickets: mapped };
     },
-    queryKey: ["mobile-dashboard-data", isDemo],
+    queryKey: ["mobile-dashboard-data", user?.email, isDemo],
     refetchInterval: isDemo ? 10000 : 30000,
   });
 }

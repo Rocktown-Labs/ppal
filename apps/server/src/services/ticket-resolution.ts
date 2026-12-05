@@ -124,7 +124,7 @@ const selectParticipant = (
   return { ambiguous: false, candidate: best.candidate };
 };
 
-const scoreEvent = (
+export const scoreEvent = (
   event: EventCandidate,
   eventHint: string | null
 ): number => {
@@ -219,23 +219,45 @@ const resolveParticipant = async ({
   };
 };
 
+const EVENT_DATE_PATTERN = /\b\d{4}-\d{2}-\d{2}\b/u;
+export const eventHintDateRange = (
+  hint: string | null
+): [number, number] | null => {
+  const date = hint?.match(EVENT_DATE_PATTERN)?.[0];
+  if (!date) {
+    return null;
+  }
+  const start = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(start) ? [start, start + 24 * 60 * 60 * 1000] : null;
+};
+
 const resolveEvent = async ({
   db,
   leagueId,
   participantId,
   eventHint,
+  subjectType,
 }: {
   db: SqlDatabase;
   leagueId: string | null;
   participantId: string;
   eventHint: string | null;
+  subjectType: ExtractedLeg["subjectType"];
 }): Promise<EventCandidate | null> => {
   const now = Date.now();
   const eventConditions = [
-    "(e.home_participant_id = ? OR e.away_participant_id = ?)",
+    subjectType === "player"
+      ? "EXISTS (SELECT 1 FROM sports_event_participants ep WHERE ep.sports_event_id = e.id AND ep.participant_id = ?)"
+      : "(e.home_participant_id = ? OR e.away_participant_id = ?)",
     "e.status != 'cancelled'",
   ];
-  const eventParams: unknown[] = [participantId, participantId];
+  const eventParams: unknown[] =
+    subjectType === "player" ? [participantId] : [participantId, participantId];
+  const dateRange = eventHintDateRange(eventHint);
+  if (dateRange) {
+    eventConditions.push("e.starts_at >= ? AND e.starts_at < ?");
+    eventParams.push(...dateRange);
+  }
   if (leagueId !== null) {
     eventConditions.push("e.league_id = ?");
     eventParams.push(leagueId);
@@ -267,7 +289,16 @@ const resolveEvent = async ({
         right.hintScore - left.hintScore ||
         left.timeDistance - right.timeDistance
     );
-  return ranked[0]?.event ?? null;
+  const [best, second] = ranked;
+  if (
+    subjectType === "player" &&
+    best &&
+    second &&
+    best.hintScore === second.hintScore
+  ) {
+    return null;
+  }
+  return best?.event ?? null;
 };
 
 const resolveLeague = async (
@@ -336,6 +367,7 @@ const resolveParticipantLeg = async ({
     eventHint: leg.eventHint,
     leagueId: eventLeagueId,
     participantId: participant.id,
+    subjectType: leg.subjectType,
   });
 
   if (!event) {

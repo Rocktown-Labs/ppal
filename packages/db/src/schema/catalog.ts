@@ -125,6 +125,7 @@ export const sportsEvents = pgTable(
     leagueId: text("league_id")
       .notNull()
       .references(() => leagues.id, { onDelete: "cascade" }),
+    lineupsSyncedAt: bigint("lineups_synced_at", { mode: "number" }),
     nextPollAt: bigint("next_poll_at", { mode: "number" }),
     pollLeaseUntil: bigint("poll_lease_until", { mode: "number" }),
     provider: text("provider").notNull(),
@@ -172,5 +173,26 @@ export const providerScheduleSyncs = pgTable(
       table.sportSlug,
       table.scheduleDate
     ),
+  ]
+);
+
+/** Provider-confirmed participation, including players who have no stats yet. */
+export const sportsEventParticipants = pgTable(
+  "sports_event_participants",
+  {
+    participantId: text("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    sportsEventId: text("sports_event_id")
+      .notNull()
+      .references(() => sportsEvents.id, { onDelete: "cascade" }),
+    updatedAt: updatedAtColumn(),
+  },
+  (table) => [
+    uniqueIndex("sports_event_participants_event_player_uidx").on(
+      table.sportsEventId,
+      table.participantId
+    ),
+    index("sports_event_participants_player_idx").on(table.participantId),
   ]
 );

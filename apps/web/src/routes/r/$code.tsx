@@ -152,7 +152,7 @@ const ReferralLandingComponent = () => {
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-zinc-400">
-                  Real-time Sportradar data updates player props with zero
+                  Real-time SportsAPI Pro data updates player props with zero
                   manual refreshing.
                 </p>
               </div>
@@ -165,8 +165,7 @@ const ReferralLandingComponent = () => {
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-zinc-400">
-                  Verifiable public scorecards backed by Gemini Vision OCR slip
-                  extractions.
+                  Verifiable public scorecards backed by AI slip extractions.
                 </p>
               </div>
             </div>

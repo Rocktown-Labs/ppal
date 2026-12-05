@@ -539,6 +539,59 @@ const writeScheduleSyncTimestamp = async ({
  * Cached in `provider_schedule_syncs` for 3 hours so repeated uploads for the
  * same sport/day cost 0 upstream API calls.
  */
+export const scheduleEvents = (
+  payload: Record<string, unknown>
+): Record<string, unknown>[] => {
+  const data = asRecord(payload.data);
+  return asRecords(
+    payload.events ??
+      payload.matches ??
+      payload.games ??
+      data?.events ??
+      data?.matches ??
+      payload.data
+  );
+};
+
+const fetchSchedulePages = async (
+  payload: Record<string, unknown>,
+  url: URL,
+  apiKey: string,
+  workerEnv: Env
+): Promise<{ events: Record<string, unknown>[]; complete: boolean }> => {
+  const events = scheduleEvents(payload);
+  const totalPages = Math.min(Math.max(Number(payload.totalPages) || 1, 1), 20);
+  let complete = (Number(payload.totalPages) || 1) <= 20;
+  for (let page = 2; page <= totalPages; page += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- Schedule pages share the provider QPS quota.
+    const pageBudget = await acquireSportsApiBudget(workerEnv, true);
+    if (!pageBudget.granted) {
+      complete = false;
+      break;
+    }
+    const pageUrl = new URL(url);
+    pageUrl.searchParams.set("page", String(page));
+    // oxlint-disable-next-line no-await-in-loop -- Fetch pages in order and respect the account budget.
+    const nextResponse = await fetch(pageUrl, {
+      headers: {
+        accept: "application/json",
+        "user-agent": "ParlayPal/2.0",
+        "x-api-key": apiKey,
+      },
+    });
+    // oxlint-disable-next-line no-await-in-loop -- Apply authoritative quota headers before the next page.
+    await syncSportsApiQuotaHeaders(nextResponse.headers, workerEnv);
+    if (!nextResponse.ok) {
+      complete = false;
+      break;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- The next page count is not known until this response arrives.
+    const nextPayload = (await nextResponse.json()) as Record<string, unknown>;
+    events.push(...scheduleEvents(nextPayload));
+  }
+  return { complete, events };
+};
+
 export const ensureSportScheduleHydrated = async ({
   date,
   sportSlug,
@@ -572,7 +625,7 @@ export const ensureSportScheduleHydrated = async ({
       return { eventCount: 0, hydrated: false };
     }
 
-    const budget = await acquireSportsApiBudget(workerEnv);
+    const budget = await acquireSportsApiBudget(workerEnv, true);
     if (!budget.granted) {
       workerEnv.ANALYTICS.writeDataPoint({
         blobs: ["sportsapipro.schedule_deferred", sportSlug],
@@ -587,6 +640,7 @@ export const ensureSportScheduleHydrated = async ({
         ? `/v2/${apiSport}/api/today`
         : `/v2/${apiSport}/api/schedule/${scheduleDate}`;
     const url = new URL(endpointPath, SPORTSAPI_PRO_BASE_URL);
+    url.searchParams.set("timezoneName", "UTC");
 
     const response = await fetch(url, {
       headers: {
@@ -612,8 +666,11 @@ export const ensureSportScheduleHydrated = async ({
       return { eventCount: 0, hydrated: false };
     }
     const payload = (await response.json()) as Record<string, unknown>;
-    const events = asRecords(
-      payload.events ?? payload.matches ?? payload.games ?? payload.data
+    const { events, complete } = await fetchSchedulePages(
+      payload,
+      url,
+      apiKey,
+      workerEnv
     );
     const hasSports = await db
       .prepare("SELECT 1 AS ok FROM sports LIMIT 1")
@@ -628,7 +685,9 @@ export const ensureSportScheduleHydrated = async ({
       now,
       scheduleDate,
       sportSlug,
-      syncedAt: now,
+      syncedAt: complete
+        ? now
+        : now - SCHEDULE_CACHE_TTL_MS + SCHEDULE_FAILURE_BACKOFF_MS,
     });
     return { eventCount: events.length, hydrated: true };
   } catch (error) {

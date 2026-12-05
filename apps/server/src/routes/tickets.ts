@@ -6,6 +6,8 @@ import type {
   TicketLegContract,
 } from "@ppal/contracts/tickets";
 import { reviewTicketRequestSchema } from "@ppal/contracts/tickets";
+import type { ExtractionResult } from "@ppal/contracts/uploads";
+import { env } from "@ppal/env/server";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -15,6 +17,8 @@ import { getUserPlan } from "../lib/entitlements";
 import { writeAuditEvent } from "../services/audit";
 import { refreshHistoricalBatch } from "../services/historical-imports";
 import { firstPregamePollAt } from "../services/sports-progress";
+import { hydrateCatalogForLegs } from "../services/ticket-hydration";
+import { resolveExtractedLeg } from "../services/ticket-resolution";
 import { qualifyReferral } from "./referrals";
 
 interface TicketRow {
@@ -295,7 +299,10 @@ export const createTicketRoutes = (auth: Auth) =>
                      AND p.type = m.subject_type
                      AND p.sport_id = event_league.sport_id
                      AND (? != 'team' OR p.id = e.home_participant_id
-                       OR p.id = e.away_participant_id)))
+                       OR p.id = e.away_participant_id)
+                     AND (p.type != 'player' OR EXISTS (
+                       SELECT 1 FROM sports_event_participants ep
+                       WHERE ep.sports_event_id = e.id AND ep.participant_id = p.id))))
                  THEN 1 ELSE 0 END AS valid,
                  event_league.id AS league_id, event_league.sport_id AS sport_id
                FROM sports_events e
@@ -401,6 +408,98 @@ export const createTicketRoutes = (auth: Auth) =>
         return c.json({ ticket: reviewed }, 200);
       }
     )
+    .post("/:ticketId/resolve", async (c) => {
+      const user = await getAuthUser(auth, c.req.raw.headers, {
+        authoritative: true,
+      });
+      if (!user) {
+        return c.json({ code: "UNAUTHORIZED", error: "Unauthorized" }, 401);
+      }
+      const ticketId = c.req.param("ticketId");
+      const ticket = await getTicket(ticketId, user.id);
+      if (!ticket) {
+        return c.json({ code: "NOT_FOUND", error: "Ticket not found" }, 404);
+      }
+      if (!["draft", "needs_review"].includes(ticket.status)) {
+        return c.json(
+          {
+            code: "INVALID_STATE",
+            error: "Only unconfirmed tickets can be matched",
+          },
+          409
+        );
+      }
+      const rawLegs = await getDb()
+        .prepare(
+          `SELECT id, event_hint, raw_league_name, raw_market_name, raw_sport_name
+         FROM ticket_legs WHERE ticket_id = ? AND resolver_status != 'resolved'`
+        )
+        .bind(ticketId)
+        .all<{
+          id: string;
+          event_hint: string | null;
+          raw_league_name: string | null;
+          raw_market_name: string;
+          raw_sport_name: string | null;
+        }>();
+      const targets = rawLegs.results.flatMap((raw) => {
+        const leg = ticket.legs.find((item) => item.id === raw.id);
+        if (!leg) {
+          return [];
+        }
+        const extracted: ExtractionResult["legs"][number] = {
+          confidence: leg.resolverConfidence ?? 0,
+          description: leg.displayDescription ?? leg.rawDescription,
+          eventHint:
+            safeJsonParse<{ raw?: string }>(raw.event_hint, {}).raw ?? null,
+          league: raw.raw_league_name,
+          market: raw.raw_market_name,
+          marketComponents: leg.marketComponents,
+          operator: leg.operator,
+          secondaryTargetValue: leg.secondaryTargetValue,
+          sport: raw.raw_sport_name,
+          subjectName: leg.subjectName,
+          subjectType: leg.subjectType,
+          targetValue: leg.targetValue,
+        };
+        return [{ id: leg.id, extracted }];
+      });
+      await hydrateCatalogForLegs(
+        targets.map((target) => target.extracted),
+        env
+      );
+      const resolutions = await Promise.all(
+        targets.map(async ({ id, extracted }) => ({
+          id,
+          resolution: await resolveExtractedLeg(getDb(), extracted),
+        }))
+      );
+      await getDb().batch(
+        resolutions.map(({ id, resolution }) =>
+          getDb()
+            .prepare(
+              `UPDATE ticket_legs SET league_id = ?, market_id = ?, participant_id = ?,
+         resolver_status = ?, sport_id = ?, sports_event_id = ?, updated_at = ?, version = version + 1
+         WHERE id = ? AND ticket_id = ? AND resolver_status != 'resolved'
+         AND EXISTS (SELECT 1 FROM tickets WHERE id = ? AND user_id = ? AND status IN ('draft', 'needs_review'))`
+            )
+            .bind(
+              resolution.leagueId,
+              resolution.marketId,
+              resolution.participantId,
+              resolution.resolverStatus,
+              resolution.sportId,
+              resolution.sportsEventId,
+              Date.now(),
+              id,
+              ticketId,
+              ticketId,
+              user.id
+            )
+        )
+      );
+      return c.json({ ticket: await getTicket(ticketId, user.id) }, 200);
+    })
     .post("/:ticketId/confirm", async (c) => {
       const user = await getAuthUser(auth, c.req.raw.headers, {
         authoritative: true,
