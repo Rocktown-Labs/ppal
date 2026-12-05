@@ -1,1 +1,68 @@
 @import "@ppal/ui/globals.css";
+
+/*
+ * Mobile platform baseline. These rules are deliberately unlayered: Tailwind
+ * v4 puts utilities in a cascade layer, and unlayered styles win over every
+ * layer, so they hold without !important.
+ */
+
+html {
+  /* No gray flash on tap; every control supplies its own :active state. */
+  -webkit-tap-highlight-color: transparent;
+  /* No font inflation when an iPhone rotates to landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Fire click immediately: no double-tap-zoom wait on controls. */
+button,
+summary,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+/*
+ * iOS Safari zooms into any focused field under 16px and never zooms back.
+ * The shared inputs are 12px, so lift them on touch screens only.
+ */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/*
+ * Safe areas. Only non-zero when the page opts in with viewport-fit=cover
+ * (set by the landing route) or runs as an installed app.
+ */
+@utility safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Page side padding that also clears the notch in landscape. */
+@utility page-gutter {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+
+  @media (min-width: 40rem) {
+    padding-left: max(1.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(1.5rem, env(safe-area-inset-right, 0px));
+  }
+
+  @media (min-width: 64rem) {
+    padding-left: max(2rem, env(safe-area-inset-left, 0px));
+    padding-right: max(2rem, env(safe-area-inset-right, 0px));
+  }
+}

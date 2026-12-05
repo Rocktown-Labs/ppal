@@ -10,6 +10,7 @@ import {
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { createMiddleware } from "@tanstack/react-start";
 import { evlogErrorHandler } from "evlog/nitro/v3";
+import { useEffect } from "react";
 
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { AppErrorPage, NotFoundPage } from "@/components/branded-status-page";
@@ -54,6 +55,26 @@ const TanStackLinkAdapter = ({
   [key: string]: unknown;
 }) => <Link to={href} {...props} />;
 
+// Registers the shared worker on every page so an installed app gets the
+// offline fallback, not only after notifications are enabled. Registering the
+// same script again is a no-op, so the notification flow is unaffected.
+const ServiceWorkerRegistration = () => {
+  useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) {
+      return;
+    }
+    const register = async () => {
+      try {
+        await navigator.serviceWorker.register("/sw.js");
+      } catch {
+        // Offline support is progressive; the site works without it.
+      }
+    };
+    void register();
+  }, []);
+  return null;
+};
+
 const RootDocument = () => {
   const navigate = useNavigate();
   const authBaseURL =
@@ -82,6 +103,7 @@ const RootDocument = () => {
           <Outlet />
         </AuthProvider>
         <Toaster richColors />
+        <ServiceWorkerRegistration />
         {import.meta.env.DEV ? (
           <TanStackRouterDevtools position="bottom-left" />
         ) : null}
@@ -121,7 +143,10 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         charSet: "utf-8",
       },
       {
-        content: "width=device-width, initial-scale=1",
+        // interactive-widget: the Android keyboard resizes the layout, as on
+        // iOS, so bottom-pinned inputs stay visible.
+        content:
+          "width=device-width, initial-scale=1, interactive-widget=resizes-content",
         name: "viewport",
       },
       {
@@ -131,10 +156,18 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: SITE_DESCRIPTION,
         name: "description",
       },
+      // The app is dark-only, so one theme color is correct for both schemes.
       {
         content: "#09090b",
         name: "theme-color",
       },
+      { content: "dark", name: "color-scheme" },
+      { content: "yes", name: "mobile-web-app-capable" },
+      { content: "yes", name: "apple-mobile-web-app-capable" },
+      { content: SITE_NAME, name: "apple-mobile-web-app-title" },
+      // Opaque bar: dashboard pages don't pad for the status bar, so
+      // black-translucent would put content under it.
+      { content: "black", name: "apple-mobile-web-app-status-bar-style" },
     ],
     scripts: [
       {
