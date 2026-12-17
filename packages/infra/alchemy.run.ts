@@ -2,6 +2,7 @@
 
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "alchemy/Cloudflare";
+import * as Output from "alchemy/Output";
 import { config } from "dotenv";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -67,7 +68,16 @@ export const hyperdrive = Cloudflare.Hyperdrive.Connection(
   }
 );
 
+// Never empty a persistent bucket, even if PR_NUMBER leaks into another stage.
+const emptyPreviewBucket = Output.fromEffect(
+  Effect.map(
+    Alchemy.Stage,
+    (stage) => isPullRequest && stage === `pr-${pullRequestNumber}`
+  )
+);
+
 export const uploads = Cloudflare.R2.Bucket("uploads", {
+  forceDestroy: emptyPreviewBucket,
   lifecycleRules: [
     {
       deleteObjectsTransition: {
@@ -80,6 +90,7 @@ export const uploads = Cloudflare.R2.Bucket("uploads", {
 });
 
 export const avatars = Cloudflare.R2.Bucket("avatars", {
+  forceDestroy: emptyPreviewBucket,
   publicAccess: false,
 });
 
