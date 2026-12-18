@@ -330,8 +330,8 @@ const DashboardIndexComponent = () => {
             Active Dashboard
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Real-time tracking of every prop, spread, and leg across all
-            sportsbooks
+            Scheduled tracking of every prop, spread, and leg — every 15 min on
+            Free, every 5 min on Pro
           </p>
         </div>
 

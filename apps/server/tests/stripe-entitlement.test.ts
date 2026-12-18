@@ -74,6 +74,35 @@ describe("Stripe subscription lifecycle", () => {
     ).toBe("cancelled");
   });
 
+  test("an open past_due period is a grace period, then locks out", () => {
+    expect(
+      mapStripeSubscriptionToEntitlement(
+        {
+          periodEnd: new Date(now + 86_400_000),
+          plan: "pro",
+          status: "past_due",
+        },
+        now
+      )?.status
+    ).toBe("grace_period");
+    expect(
+      mapStripeSubscriptionToEntitlement(
+        {
+          periodEnd: new Date(now - 1000),
+          plan: "pro",
+          status: "past_due",
+        },
+        now
+      )?.status
+    ).toBe("past_due");
+    expect(
+      mapStripeSubscriptionToEntitlement(
+        { periodEnd: null, plan: "creator", status: "past_due" },
+        now
+      )?.status
+    ).toBe("past_due");
+  });
+
   test("failed and expired checkouts do not grant access", () => {
     expect(
       mapStripeSubscriptionToEntitlement(

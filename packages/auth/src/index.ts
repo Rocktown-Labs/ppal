@@ -19,6 +19,11 @@ import StripeSdk from "stripe";
 import { z } from "zod";
 
 import { mapStripeSubscriptionToEntitlement } from "./stripe-entitlement";
+import {
+  annotateStripeReceiptFailure,
+  encodeStripeReceiptReplay,
+  writeStripeEntitlementFromReplay,
+} from "./stripe-receipt";
 
 // Configure database-column encryption once before Better Auth is initialized.
 // This lets the Drizzle custom types in `@ppal/db/schema/auth` encrypt/decrypt
@@ -123,20 +128,31 @@ const synchronizeStripeEntitlement = async (
     subscription.stripeSubscriptionId ?? subscription.id;
   const effectiveAt =
     typeof event?.created === "number" ? event.created * 1000 : now;
+  const replayJson = encodeStripeReceiptReplay({
+    effectiveAt,
+    expiresAt: mapped.expiresAt,
+    periodEnd: mapped.periodEnd,
+    periodStart: mapped.periodStart,
+    plan: mapped.plan,
+    providerReference,
+    status: mapped.status,
+    userId: subscription.referenceId,
+  });
   const db = createSqlDatabase();
   if (event?.id) {
     const receipt = await db
       .prepare(
         `INSERT INTO webhook_receipts (
-        id, provider, provider_event_id, status, type
-      ) VALUES (?, 'stripe', ?, 'processing', ?)
+        error_message, id, provider, provider_event_id, status, type
+      ) VALUES (?, ?, 'stripe', ?, 'processing', ?)
       ON CONFLICT(provider, provider_event_id) DO UPDATE SET
-        created_at = excluded.created_at, error_message = NULL,
+        created_at = excluded.created_at, error_message = excluded.error_message,
         status = 'processing', type = excluded.type
       WHERE webhook_receipts.status = 'failed'
         OR (webhook_receipts.status = 'processing' AND webhook_receipts.created_at < ?)`
       )
       .bind(
+        replayJson,
         crypto.randomUUID(),
         event.id,
         event.type ?? subscription.status,
@@ -148,60 +164,47 @@ const synchronizeStripeEntitlement = async (
     }
   }
   try {
-    await db
-      .prepare(
-        `INSERT INTO billing_entitlements (
-      created_at, current_period_end, current_period_start, effective_at, expires_at,
-      id, plan, provider_reference, source, status, updated_at, user_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?)
-    ON CONFLICT(source, provider_reference) DO UPDATE SET
-      current_period_end = excluded.current_period_end,
-      current_period_start = excluded.current_period_start,
-      effective_at = excluded.effective_at,
-      expires_at = excluded.expires_at,
-      plan = excluded.plan,
-      status = excluded.status,
-      updated_at = excluded.updated_at,
-      user_id = excluded.user_id
-    WHERE excluded.effective_at >= billing_entitlements.effective_at`
-      )
-      .bind(
-        now,
-        mapped.periodEnd,
-        mapped.periodStart ?? now,
+    await writeStripeEntitlementFromReplay(
+      db,
+      {
         effectiveAt,
-        mapped.expiresAt,
-        `stripe:${providerReference}`,
-        mapped.plan,
+        expiresAt: mapped.expiresAt,
+        periodEnd: mapped.periodEnd,
+        periodStart: mapped.periodStart,
+        plan: mapped.plan,
         providerReference,
-        mapped.status,
-        now,
-        subscription.referenceId
-      )
-      .run();
+        status: mapped.status,
+        userId: subscription.referenceId,
+      },
+      now
+    ).run();
     if (event?.id) {
       await db
         .prepare(
-          "UPDATE webhook_receipts SET status = 'processed', processed_at = ? WHERE provider = 'stripe' AND provider_event_id = ?"
+          "UPDATE webhook_receipts SET error_message = NULL, processed_at = ?, status = 'processed' WHERE provider = 'stripe' AND provider_event_id = ?"
         )
         .bind(now, event.id)
         .run();
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
     if (event?.id) {
       await db
         .prepare(
-          "UPDATE webhook_receipts SET status = 'failed', error_message = ? WHERE provider = 'stripe' AND provider_event_id = ?"
+          "UPDATE webhook_receipts SET error_message = ?, status = 'failed' WHERE provider = 'stripe' AND provider_event_id = ?"
         )
-        .bind(
-          error instanceof Error
-            ? error.message.slice(0, 1000)
-            : "Unknown error",
-          event.id
-        )
+        .bind(annotateStripeReceiptFailure(replayJson, message), event.id)
         .run();
     }
-    throw error;
+    // Better Auth 1.7.1 logs this and still returns 200, so Stripe will not
+    // redeliver. Keep the replay on the receipt for the scheduled reaper.
+    console.error(
+      JSON.stringify({
+        event: "stripe.entitlement_write_failed",
+        providerEventId: event?.id ?? null,
+        message: message.slice(0, 300),
+      })
+    );
   }
 };
 

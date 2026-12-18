@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import {
   buildProgressLine,
-  fastestNotificationInterval,
   firstPregamePollAt,
   isProgressNotificationDue,
   isSharedEventPayloadFresh,
@@ -27,12 +26,6 @@ describe("sports progress notifications", () => {
         now: 900_000,
       })
     ).toBe(true);
-  });
-
-  test("one shared poll uses the fastest subscriber cadence", () => {
-    expect(fastestNotificationInterval([15, 15, 5])).toBe(5);
-    expect(fastestNotificationInterval([15])).toBe(15);
-    expect(fastestNotificationInterval([])).toBeNull();
   });
 
   test("reuses a payload fetched for the same game inside the dedupe window", () => {

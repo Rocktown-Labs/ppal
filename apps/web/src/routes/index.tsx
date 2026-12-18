@@ -107,7 +107,7 @@ const FAQ_ITEMS = [
   },
   {
     answer:
-      "No. ParlayPal is not a sportsbook — tracking companion only, no wagers or stakes stored. It does not accept wagers, hold funds, or store your dollar stakes. If you or someone you know has a gambling problem, call 1-800-GAMBLER.",
+      "No. ParlayPal is not a sportsbook — tracking companion only. It does not accept wagers, hold funds, or store dollar stakes. If you or someone you know has a gambling problem, call 1-800-GAMBLER.",
     question: "Is ParlayPal a sportsbook?",
   },
   {

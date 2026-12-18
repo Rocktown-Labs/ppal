@@ -42,22 +42,6 @@ export const pollingDelayMs = (interval: NotificationIntervalMinutes): number =>
  */
 export const SHARED_EVENT_PAYLOAD_REUSE_MS = 60_000;
 
-export const fastestNotificationInterval = (
-  intervals: readonly NotificationIntervalMinutes[]
-): NotificationIntervalMinutes | null => {
-  const [first] = intervals;
-  if (first === undefined) {
-    return null;
-  }
-  let fastest = first;
-  for (const interval of intervals) {
-    if (interval < fastest) {
-      fastest = interval;
-    }
-  }
-  return fastest;
-};
-
 export const isSharedEventPayloadFresh = ({
   lastSyncedAt,
   now,

@@ -1,7 +1,14 @@
 /**
  * Maps a Better Auth / Stripe subscription snapshot onto the billing
- * entitlement row. Cancelled subscriptions keep access until `periodEnd`,
- * matching the terms: cancellation takes effect at the end of the paid period.
+ * entitlement row.
+ *
+ * Cancelled subscriptions keep access until `periodEnd`. Stripe `past_due`
+ * (invoice retry still in progress, period still open) is stored as
+ * `grace_period`, the same access window RevenueCat writes for a billing
+ * issue. `unpaid` and `incomplete` stay `past_due` and lock access, because
+ * Stripe has exhausted retries or never collected the first payment.
+ * `grace_period` is a real stored status: RevenueCat emits it directly, and
+ * this mapper emits it for an open Stripe `past_due` period.
  */
 
 export const STRIPE_WEBHOOK_PATH = "/api/auth/stripe/webhook";
@@ -39,6 +46,37 @@ const paidPlans = new Set(["creator", "pro"]);
 
 const storedStatuses = new Set<string>(stripeEntitlementStatuses);
 
+const cancellationStatus = (
+  raw: string,
+  endedAt: number | null,
+  periodEnd: number | null,
+  now: number
+): StripeEntitlementStatus | null => {
+  if (raw !== "canceled" && raw !== "cancelled") {
+    return null;
+  }
+  const endedAlready = endedAt !== null && endedAt <= now;
+  const stillInPaidPeriod = periodEnd !== null && periodEnd > now;
+  return endedAlready || !stillInPaidPeriod ? "cancelled" : "active";
+};
+
+const paymentStatus = (
+  raw: string,
+  periodEnd: number | null,
+  now: number
+): StripeEntitlementStatus | null => {
+  if (raw === "past_due") {
+    return periodEnd !== null && periodEnd > now ? "grace_period" : "past_due";
+  }
+  if (raw === "unpaid" || raw === "incomplete") {
+    return "past_due";
+  }
+  if (raw === "incomplete_expired") {
+    return "expired";
+  }
+  return null;
+};
+
 export const mapStripeSubscriptionToEntitlement = (
   subscription: StripeSubscriptionSnapshot,
   now: number
@@ -48,21 +86,15 @@ export const mapStripeSubscriptionToEntitlement = (
   }
   const periodEnd = subscription.periodEnd?.getTime() ?? null;
   const periodStart = subscription.periodStart?.getTime() ?? null;
-  const raw = subscription.status;
-  let status: StripeEntitlementStatus;
   const endedAt = subscription.endedAt?.getTime() ?? null;
-  if (raw === "canceled" || raw === "cancelled") {
-    const endedAlready = endedAt !== null && endedAt <= now;
-    const stillInPaidPeriod = periodEnd !== null && periodEnd > now;
-    status = endedAlready || !stillInPaidPeriod ? "cancelled" : "active";
-  } else if (raw === "unpaid" || raw === "incomplete") {
-    status = "past_due";
-  } else if (raw === "incomplete_expired") {
-    status = "expired";
-  } else if (storedStatuses.has(raw)) {
-    status = raw as StripeEntitlementStatus;
-  } else {
-    status = "past_due";
+  const raw = subscription.status;
+  let status =
+    cancellationStatus(raw, endedAt, periodEnd, now) ??
+    paymentStatus(raw, periodEnd, now);
+  if (!status) {
+    status = storedStatuses.has(raw)
+      ? (raw as StripeEntitlementStatus)
+      : "past_due";
   }
   return {
     expiresAt: periodEnd,

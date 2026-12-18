@@ -1,4 +1,5 @@
 import { createAuth } from "@ppal/auth";
+import { recoverStripeWebhookReceipts } from "@ppal/auth/stripe-receipt";
 import { runWithRequestDb } from "@ppal/db";
 import { env } from "@ppal/env/server";
 import { initLogger } from "evlog";
@@ -341,6 +342,16 @@ const scheduled = async (
     await synchronizeSportsCatalog(workerEnv);
   }
   await enqueueDueSportsEvents(workerEnv);
+  try {
+    await recoverStripeWebhookReceipts(getDb(workerEnv), Date.now());
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        error: error instanceof Error ? error.message : "Unknown error",
+        event: "stripe.receipt_recovery_failed",
+      })
+    );
+  }
   const staleBefore = Date.now() - 10 * 60 * 1000;
   const stale = await getDb(workerEnv)
     .prepare(
