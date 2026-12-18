@@ -28,6 +28,7 @@ import {
 import { encryptValue, hashValue } from "../lib/crypto";
 import { escapeLikePattern, getDb } from "../lib/database";
 import { escapeHtml } from "../lib/html";
+import { toPublicProfile } from "../lib/public-profile";
 import { matchesDeclaredMimeType } from "../lib/upload-security";
 import { writeAuditEvent } from "../services/audit";
 
@@ -607,20 +608,7 @@ export const createCommunityRoutes = (auth: Auth) =>
           wins: number;
         }>();
       return profile
-        ? c.json(
-            {
-              profile: {
-                avatarUrl: profile.image,
-                bio: profile.bio,
-                followerCount: profile.followers,
-                losses: profile.losses,
-                name: profile.name,
-                username: profile.username,
-                wins: profile.wins,
-              },
-            },
-            200
-          )
+        ? c.json({ profile: toPublicProfile(profile) }, 200)
         : c.json({ code: "NOT_FOUND", error: "Profile not found" }, 404);
     })
     .post("/profiles/:username/follow", async (c) => {

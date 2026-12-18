@@ -13,14 +13,19 @@ import type {
 import { evaluateLeg } from "@ppal/domain/tracking/evaluate-leg";
 import { evaluateTicket } from "@ppal/domain/tracking/evaluate-ticket";
 
-import type { ProductBudgetDecision } from "../durable-objects/sportradar-product-budget";
 import { getDb } from "../lib/database";
 import { refreshHistoricalBatch } from "./historical-imports";
 import { publishNotification } from "./notifications";
+import type { ProductBudgetDecision } from "./sports-budget";
+import {
+  livePollQuotaReserve,
+  parseRateLimitResetMs as parseProviderReset,
+} from "./sports-budget";
 import {
   buildProgressLine,
   firstPregamePollAt,
   isProgressNotificationDue,
+  isSharedEventPayloadFresh,
   pollingDelayMs,
 } from "./sports-progress";
 
@@ -30,9 +35,11 @@ export interface EventRow {
   home_participant_id: string | null;
   home_score: number | null;
   id: string;
+  last_synced_at?: number | null;
   league_id: string;
   league_slug: string;
   provider_event_id: string;
+  provider_payload?: string | null;
   starts_at: number;
   status: SportsEventStatus;
   sport_id: string;
@@ -315,17 +322,26 @@ const positiveNumber = (
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+export const sportsApiDailyQuota = (workerEnv: Env): number =>
+  Math.floor(positiveNumber(workerEnv.SPORTSAPI_PRO_DAILY_QUOTA, 100));
+
+/** Schedule and roster calls leave this many requests for in-game polls. */
+export const sportsApiBackgroundReserve = (workerEnv: Env): number =>
+  livePollQuotaReserve(sportsApiDailyQuota(workerEnv));
+
 export const acquireSportsApiBudget = async (
   workerEnv: Env,
-  waitForQps = false
+  options: { reserve?: number; waitForQps?: boolean } | boolean = false
 ): Promise<ProductBudgetDecision> => {
+  const waitForQps =
+    typeof options === "boolean" ? options : options.waitForQps === true;
+  const reserve = typeof options === "boolean" ? 0 : (options.reserve ?? 0);
   const namespace = workerEnv.SPORTRADAR_PRODUCT_BUDGET;
   const stub = namespace.get(namespace.idFromName("sportsapipro:global"));
   const decision = await stub.acquire({
     qps: positiveNumber(workerEnv.SPORTSAPI_PRO_QPS, 2),
-    rollingQuota: Math.floor(
-      positiveNumber(workerEnv.SPORTSAPI_PRO_DAILY_QUOTA, 100)
-    ),
+    reserve,
+    rollingQuota: sportsApiDailyQuota(workerEnv),
     rollingWindowMs: 24 * 60 * 60 * 1000,
   });
   if (
@@ -335,26 +351,16 @@ export const acquireSportsApiBudget = async (
     decision.retryAfterMs <= 2000
   ) {
     await delay(decision.retryAfterMs + 10);
-    return await acquireSportsApiBudget(workerEnv);
+    return await acquireSportsApiBudget(workerEnv, {
+      reserve,
+      waitForQps: false,
+    });
   }
   return decision;
 };
 
-const parseRateLimitResetMs = (rawHeader: string | null): number | null => {
-  if (!rawHeader) {
-    return null;
-  }
-  const trimmed = rawHeader.trim();
-  if (!trimmed) {
-    return null;
-  }
-  const numeric = Number(trimmed);
-  if (Number.isFinite(numeric) && numeric > 0) {
-    return numeric > 1_000_000_000_000 ? numeric : numeric * 1000;
-  }
-  const parsed = Date.parse(trimmed);
-  return Number.isNaN(parsed) ? null : parsed;
-};
+const parseRateLimitResetMs = (rawHeader: string | null): number | null =>
+  parseProviderReset(rawHeader, Date.now());
 
 export const syncSportsApiQuotaHeaders = async (
   headers: Headers,
@@ -596,6 +602,31 @@ const publishTicketProgress = async ({
   }
 };
 
+const readFreshEventPayload = async (
+  event: EventRow,
+  now: number
+): Promise<{ payload: Record<string, unknown>; sequence: string } | null> => {
+  const stored = event.provider_payload;
+  if (
+    !stored ||
+    !isSharedEventPayloadFresh({
+      lastSyncedAt: event.last_synced_at ?? null,
+      now,
+    })
+  ) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(stored) as Record<string, unknown>;
+    if (typeof payload !== "object") {
+      return null;
+    }
+    return { payload, sequence: await sha256Hex(stored) };
+  } catch {
+    return null;
+  }
+};
+
 // The orchestration is intentionally linear: claim, observe, evaluate, settle.
 // oxlint-disable-next-line complexity
 export const processSportsMessage = async (
@@ -606,7 +637,8 @@ export const processSportsMessage = async (
   const event = await getDb(workerEnv)
     .prepare(
       `SELECT e.away_participant_id, e.away_score, e.home_participant_id,
-      e.home_score, e.id, e.league_id, e.provider_event_id, e.starts_at, e.status,
+      e.home_score, e.id, e.last_synced_at, e.league_id, e.provider_event_id,
+      e.provider_payload, e.starts_at, e.status,
       l.slug AS league_slug, l.sport_id FROM sports_events e
       JOIN leagues l ON l.id = e.league_id
       WHERE e.id = ? AND e.poll_lease_until = ?`
@@ -652,58 +684,65 @@ export const processSportsMessage = async (
       .run();
     return;
   }
-  const budget = await acquireSportsApiBudget(workerEnv);
-  if (!budget.granted) {
-    const retryAt = Date.now() + budget.retryAfterMs;
-    await getDb(workerEnv)
-      .prepare(
-        `UPDATE sports_events SET next_poll_at = ?, poll_lease_until = NULL,
-       updated_at = ? WHERE id = ? AND poll_lease_until = ?`
-      )
-      .bind(retryAt, Date.now(), event.id, Number(message.leaseToken))
-      .run();
-    return;
-  }
-  const playerSubCount = await getDb(workerEnv)
-    .prepare(
-      `SELECT COUNT(*) AS count FROM tracking_subscriptions s
-       JOIN ticket_legs l ON l.id = s.ticket_leg_id
-       WHERE s.sports_event_id = ? AND s.status = 'active' AND l.subject_type = 'player'`
-    )
-    .bind(event.id)
-    .first<{ count: number }>();
-  const needsPlayerBoxscore = (playerSubCount?.count ?? 0) > 0;
+  const reusedPayload = await readFreshEventPayload(event, now);
   let summary: {
     payload: Record<string, unknown>;
     sequence: string;
   };
-  try {
-    summary = await fetchSummary(event, needsPlayerBoxscore, workerEnv);
-  } catch (error) {
-    // Provider outages or 429s must not trigger the queue's rapid retries:
-    // park the event with backoff and return normally.
-    const detail =
-      error instanceof Error ? error.message : "Unknown provider error";
-    const quotaHit = /(?<quota>429|403|quota|limit)/iu.test(detail);
-    const retryAt = Date.now() + (quotaHit ? 15 * 60 * 1000 : 2 * 60 * 1000);
-    await getDb(workerEnv)
+  let syncedAt = now;
+  if (reusedPayload) {
+    summary = reusedPayload;
+    syncedAt = event.last_synced_at ?? now;
+  } else {
+    const budget = await acquireSportsApiBudget(workerEnv);
+    if (!budget.granted) {
+      const retryAt = Date.now() + budget.retryAfterMs;
+      await getDb(workerEnv)
+        .prepare(
+          `UPDATE sports_events SET next_poll_at = ?, poll_lease_until = NULL,
+       updated_at = ? WHERE id = ? AND poll_lease_until = ?`
+        )
+        .bind(retryAt, Date.now(), event.id, Number(message.leaseToken))
+        .run();
+      return;
+    }
+    const playerSubCount = await getDb(workerEnv)
       .prepare(
-        `UPDATE sports_events SET next_poll_at = ?, poll_lease_until = NULL,
-       updated_at = ? WHERE id = ?`
+        `SELECT COUNT(*) AS count FROM tracking_subscriptions s
+       JOIN ticket_legs l ON l.id = s.ticket_leg_id
+       WHERE s.sports_event_id = ? AND s.status = 'active' AND l.subject_type = 'player'`
       )
-      .bind(retryAt, Date.now(), event.id)
-      .run();
-    workerEnv.ANALYTICS.writeDataPoint({
-      blobs: ["sportsapipro.poll_failed", event.league_slug],
-      doubles: [quotaHit ? 1 : 0],
-      indexes: [event.league_slug],
-    });
-    return;
+      .bind(event.id)
+      .first<{ count: number }>();
+    const needsPlayerBoxscore = (playerSubCount?.count ?? 0) > 0;
+    try {
+      summary = await fetchSummary(event, needsPlayerBoxscore, workerEnv);
+      syncedAt = Date.now();
+    } catch (error) {
+      // Provider outages or 429s must not trigger the queue's rapid retries:
+      // park the event with backoff and return normally.
+      const detail =
+        error instanceof Error ? error.message : "Unknown provider error";
+      const quotaHit = /(?<quota>429|403|quota|limit)/iu.test(detail);
+      const retryAt = Date.now() + (quotaHit ? 15 * 60 * 1000 : 2 * 60 * 1000);
+      await getDb(workerEnv)
+        .prepare(
+          `UPDATE sports_events SET next_poll_at = ?, poll_lease_until = NULL,
+       updated_at = ? WHERE id = ?`
+        )
+        .bind(retryAt, Date.now(), event.id)
+        .run();
+      workerEnv.ANALYTICS.writeDataPoint({
+        blobs: ["sportsapipro.poll_failed", event.league_slug],
+        doubles: [quotaHit ? 1 : 0],
+        indexes: [event.league_slug],
+      });
+      return;
+    }
   }
   const { payload, sequence } = summary;
   const status = normalizeStatus(payload, event.status);
   const scores = summaryScores(payload, event);
-  const syncedAt = Date.now();
   let nextPollAt: number | null = null;
   if (status === "live") {
     nextPollAt = syncedAt + pollingDelayMs(cadence.minutes);
@@ -727,7 +766,7 @@ export const processSportsMessage = async (
       nextPollAt,
       JSON.stringify(payload),
       status,
-      syncedAt,
+      Date.now(),
       event.id,
       leaseToken
     )
@@ -996,7 +1035,7 @@ export const processSportsMessage = async (
 
 export const enqueueDueSportsEvents = async (workerEnv: Env): Promise<void> => {
   const now = Date.now();
-  const leaseUntil = now + 60_000;
+  const leaseUntil = now + 180_000;
   const due = await getDb(workerEnv)
     .prepare(
       `UPDATE sports_events SET poll_lease_until = ?, updated_at = ?
@@ -1039,7 +1078,10 @@ export const ensureEventLineupsHydrated = async (
   ) {
     return;
   }
-  const budget = await acquireSportsApiBudget(workerEnv, true);
+  const budget = await acquireSportsApiBudget(workerEnv, {
+    reserve: sportsApiBackgroundReserve(workerEnv),
+    waitForQps: true,
+  });
   if (!budget.granted) {
     return;
   }

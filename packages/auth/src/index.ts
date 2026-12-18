@@ -18,6 +18,14 @@ import { Resend } from "resend";
 import StripeSdk from "stripe";
 import { z } from "zod";
 
+import { mapStripeSubscriptionToEntitlement } from "./stripe-entitlement";
+import {
+  annotateStripeReceiptFailure,
+  encodeStripeReceiptReplay,
+  STRIPE_RECEIPT_STALE_MS,
+  writeStripeEntitlementFromReplay,
+} from "./stripe-receipt";
+
 // Configure database-column encryption once before Better Auth is initialized.
 // This lets the Drizzle custom types in `@ppal/db/schema/auth` encrypt/decrypt
 // OAuth tokens and two-factor secrets synchronously as Better Auth reads and
@@ -98,56 +106,107 @@ const sendResetPasswordEmail = async ({
   });
 };
 
+interface StripeWebhookEventSnapshot {
+  created?: number;
+  id?: string;
+  type?: string;
+}
+
+const stripeEventFrom = (context: {
+  event?: StripeWebhookEventSnapshot;
+}): StripeWebhookEventSnapshot | null => context.event ?? null;
+
 const synchronizeStripeEntitlement = async (
-  subscription: Subscription
+  subscription: Subscription,
+  event?: StripeWebhookEventSnapshot | null
 ): Promise<void> => {
-  if (subscription.plan !== "pro" && subscription.plan !== "creator") {
-    return;
-  }
   const now = Date.now();
-  let status: string = subscription.status;
-  if (subscription.status === "canceled") {
-    status = "cancelled";
-  } else if (
-    subscription.status === "unpaid" ||
-    subscription.status === "incomplete"
-  ) {
-    status = "past_due";
-  } else if (subscription.status === "incomplete_expired") {
-    status = "expired";
+  const mapped = mapStripeSubscriptionToEntitlement(subscription, now);
+  if (!mapped) {
+    return;
   }
   const providerReference =
     subscription.stripeSubscriptionId ?? subscription.id;
+  const effectiveAt =
+    typeof event?.created === "number" ? event.created * 1000 : now;
+  const replayJson = encodeStripeReceiptReplay({
+    effectiveAt,
+    expiresAt: mapped.expiresAt,
+    periodEnd: mapped.periodEnd,
+    periodStart: mapped.periodStart,
+    plan: mapped.plan,
+    providerReference,
+    status: mapped.status,
+    userId: subscription.referenceId,
+  });
   const db = createSqlDatabase();
-  await db
-    .prepare(
-      `INSERT INTO billing_entitlements (
-      created_at, current_period_end, current_period_start, effective_at, expires_at,
-      id, plan, provider_reference, source, status, updated_at, user_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stripe', ?, ?, ?)
-    ON CONFLICT(source, provider_reference) DO UPDATE SET
-      current_period_end = excluded.current_period_end,
-      current_period_start = excluded.current_period_start,
-      expires_at = excluded.expires_at,
-      plan = excluded.plan,
-      status = excluded.status,
-      updated_at = excluded.updated_at,
-      user_id = excluded.user_id`
-    )
-    .bind(
-      now,
-      subscription.periodEnd?.getTime() ?? null,
-      subscription.periodStart?.getTime() ?? null,
-      subscription.periodStart?.getTime() ?? now,
-      subscription.periodEnd?.getTime() ?? null,
-      `stripe:${providerReference}`,
-      subscription.plan,
-      providerReference,
-      status,
-      now,
-      subscription.referenceId
-    )
-    .run();
+  if (event?.id) {
+    const receipt = await db
+      .prepare(
+        `INSERT INTO webhook_receipts (
+        error_message, id, provider, provider_event_id, status, type
+      ) VALUES (?, ?, 'stripe', ?, 'processing', ?)
+      ON CONFLICT(provider, provider_event_id) DO UPDATE SET
+        created_at = excluded.created_at, error_message = excluded.error_message,
+        status = 'processing', type = excluded.type
+      WHERE webhook_receipts.status = 'failed'
+        OR (webhook_receipts.status = 'processing' AND webhook_receipts.created_at < ?)`
+      )
+      .bind(
+        replayJson,
+        crypto.randomUUID(),
+        event.id,
+        event.type ?? subscription.status,
+        now - STRIPE_RECEIPT_STALE_MS
+      )
+      .run();
+    if (receipt.meta.changes === 0) {
+      return;
+    }
+  }
+  try {
+    await writeStripeEntitlementFromReplay(
+      db,
+      {
+        effectiveAt,
+        expiresAt: mapped.expiresAt,
+        periodEnd: mapped.periodEnd,
+        periodStart: mapped.periodStart,
+        plan: mapped.plan,
+        providerReference,
+        status: mapped.status,
+        userId: subscription.referenceId,
+      },
+      now
+    ).run();
+    if (event?.id) {
+      await db
+        .prepare(
+          "UPDATE webhook_receipts SET error_message = NULL, processed_at = ?, status = 'processed' WHERE provider = 'stripe' AND provider_event_id = ?"
+        )
+        .bind(now, event.id)
+        .run();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    if (event?.id) {
+      await db
+        .prepare(
+          "UPDATE webhook_receipts SET error_message = ?, status = 'failed' WHERE provider = 'stripe' AND provider_event_id = ?"
+        )
+        .bind(annotateStripeReceiptFailure(replayJson, message), event.id)
+        .run();
+    }
+    // Better Auth 1.7.1 logs this and still returns 200, so Stripe will not
+    // redeliver. Keep the replay on the receipt for the scheduled reaper.
+    console.error(
+      JSON.stringify({
+        event: "stripe.entitlement_write_failed",
+        providerEventId: event?.id ?? null,
+        message: message.slice(0, 300),
+      })
+    );
+  }
 };
 
 const createStripePlugin = () => {
@@ -164,17 +223,29 @@ const createStripePlugin = () => {
     stripeWebhookSecret,
     subscription: {
       enabled: true,
-      onSubscriptionComplete: async ({ subscription }) => {
-        await synchronizeStripeEntitlement(subscription);
+      onSubscriptionComplete: async (context) => {
+        await synchronizeStripeEntitlement(
+          context.subscription,
+          stripeEventFrom(context)
+        );
       },
-      onSubscriptionCreated: async ({ subscription }) => {
-        await synchronizeStripeEntitlement(subscription);
+      onSubscriptionCreated: async (context) => {
+        await synchronizeStripeEntitlement(
+          context.subscription,
+          stripeEventFrom(context)
+        );
       },
-      onSubscriptionDeleted: async ({ subscription }) => {
-        await synchronizeStripeEntitlement(subscription);
+      onSubscriptionDeleted: async (context) => {
+        await synchronizeStripeEntitlement(
+          context.subscription,
+          stripeEventFrom(context)
+        );
       },
-      onSubscriptionUpdate: async ({ subscription }) => {
-        await synchronizeStripeEntitlement(subscription);
+      onSubscriptionUpdate: async (context) => {
+        await synchronizeStripeEntitlement(
+          context.subscription,
+          stripeEventFrom(context)
+        );
       },
       plans: [
         {

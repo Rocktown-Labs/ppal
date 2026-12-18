@@ -108,7 +108,8 @@ const NotificationsComponent = () => {
             Notifications
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Real-time milestones, leg wins, and parlay settlement updates
+            Milestones, leg wins, and settlement alerts after each scheduled
+            update — every 15 min on Free, every 5 min on Pro
           </p>
         </div>
 

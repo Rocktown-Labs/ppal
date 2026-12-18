@@ -515,7 +515,7 @@ export default function ProfileScreen() {
     try {
       await Share.share({
         message:
-          "Track verified sports bet slips, monitor live legs in real-time, and join sharp betting syndicates on ParlayPal: https://myparlaypal.com/r/X9NYZVEE",
+          "Track verified sports bet slips with automatic updates every 15 minutes on Free and every 5 minutes on Pro: https://myparlaypal.com/r/X9NYZVEE",
         title: "Join ParlayPal",
       });
     } catch {
@@ -988,7 +988,7 @@ export default function ProfileScreen() {
                 <View className="flex-row items-center gap-2">
                   <Ionicons name="checkmark-circle" size={15} color="#34d399" />
                   <Text className="text-xs text-zinc-200">
-                    Real-time 5-minute live stat updates
+                    Automatic live game updates every 5 minutes
                   </Text>
                 </View>
                 <View className="flex-row items-center gap-2">

@@ -4,7 +4,9 @@ import {
   buildProgressLine,
   firstPregamePollAt,
   isProgressNotificationDue,
+  isSharedEventPayloadFresh,
   pollingDelayMs,
+  SHARED_EVENT_PAYLOAD_REUSE_MS,
 } from "../src/services/sports-progress";
 
 describe("sports progress notifications", () => {
@@ -24,6 +26,25 @@ describe("sports progress notifications", () => {
         now: 900_000,
       })
     ).toBe(true);
+  });
+
+  test("reuses a payload fetched for the same game inside the dedupe window", () => {
+    const syncedAt = 1_000_000;
+    expect(
+      isSharedEventPayloadFresh({
+        lastSyncedAt: syncedAt,
+        now: syncedAt + SHARED_EVENT_PAYLOAD_REUSE_MS - 1,
+      })
+    ).toBe(true);
+    expect(
+      isSharedEventPayloadFresh({
+        lastSyncedAt: syncedAt,
+        now: syncedAt + SHARED_EVENT_PAYLOAD_REUSE_MS,
+      })
+    ).toBe(false);
+    expect(
+      isSharedEventPayloadFresh({ lastSyncedAt: null, now: syncedAt })
+    ).toBe(false);
   });
 
   test("defers the first provider poll until one cadence before the event", () => {

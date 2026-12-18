@@ -12,6 +12,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ComplianceNotice } from "@/components/compliance-notice";
 import { SPORT_PAGES } from "@/data/sports";
 import { getUser } from "@/functions/get-user";
 import { serializeJsonLd } from "@/lib/json-ld";
@@ -38,7 +39,7 @@ const HOW_IT_WORKS_STEPS = [
   },
   {
     description:
-      "Confirm the ticket and watch real-time stat progress on every single leg.",
+      "Confirm the ticket and follow every leg. Free refreshes every 15 minutes; Pro and Creator refresh every 5 minutes.",
     step: "03",
     title: "Track it live",
   },
@@ -69,7 +70,7 @@ const FEATURES: readonly {
   },
   {
     description:
-      "Watch progress bars fill in real time — 3 of 4 threes hit, 7 of 7.5 rebounds — as the game unfolds.",
+      "Progress bars refresh on a schedule — every 15 minutes on Free and every 5 minutes on Pro — so you can see 3 of 4 threes or 7 of 7.5 rebounds without refreshing.",
     icon: Activity,
     title: "Live in-game stat progress",
   },
@@ -101,12 +102,12 @@ const FAQ_ITEMS = [
   },
   {
     answer:
-      "After you confirm an uploaded slip, ParlayPal matches its teams, players, markets, and lines to live sports data. The dashboard shows progress on each leg and sends milestone notifications as the game changes.",
+      "After you confirm an uploaded slip, ParlayPal matches its teams, players, markets, and lines to live sports data. Automatic live game updates run every 15 minutes on Free and every 5 minutes on Pro and Creator. The dashboard shows progress on each leg and sends a notification when a scheduled update changes the ticket.",
     question: "How does live parlay tracking work?",
   },
   {
     answer:
-      "No. ParlayPal is a tracking companion, not a sportsbook or gambling operator. It does not accept wagers, hold funds, or store your dollar stakes. Always follow local laws and gamble responsibly.",
+      "No. ParlayPal is not a sportsbook — tracking companion only. It does not accept wagers, hold funds, or store dollar stakes. If you or someone you know has a gambling problem, call 1-800-GAMBLER.",
     question: "Is ParlayPal a sportsbook?",
   },
   {
@@ -164,7 +165,7 @@ const PLANS = [
     cta: "Get started with Pro",
     features: [
       "500 ticket uploads / month",
-      "Fast 5-minute live game updates",
+      "Automatic live game updates every 5 minutes",
       "Full player, team, and market analytics",
       "Streak and ticket-size insights",
       "Email game alerts and priority processing",
@@ -187,7 +188,7 @@ const PLANS = [
       "Bulk historical archive imports",
       "Highest priority processing",
       "Creator profile analytics",
-      "All Pro features included",
+      "All Pro features, including 5-minute updates",
     ],
     name: "ParlayPal Creator",
     price: "$24.99",
@@ -326,7 +327,7 @@ const TicketPreview = () => (
       <span className="font-semibold text-emerald-400">
         2 live · 1 scheduled
       </span>
-      <span className="font-mono">Auto-syncing</span>
+      <span className="font-mono">Updates every 5–15 min</span>
     </div>
   </div>
 );
@@ -394,9 +395,9 @@ const HomeComponent = () => (
 
             <p className="max-w-xl text-base text-pretty text-zinc-400 sm:text-lg">
               Upload a slip from FanDuel, DraftKings, BetMGM, or PrizePicks.
-              ParlayPal reads every leg, follows player and team progress, and
-              turns your betting history into a hit-rate scorecard you can
-              actually use.
+              ParlayPal reads every leg and follows player and team progress
+              with automatic live game updates every 15 minutes on Free and
+              every 5 minutes on Pro.
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row">
@@ -669,6 +670,8 @@ const HomeComponent = () => (
             ParlayPal does (and does not) do.
           </SectionHeader>
 
+          <ComplianceNotice className="text-sm leading-6 text-zinc-400" />
+
           <div className="divide-y divide-zinc-800 rounded-2xl border border-zinc-800 bg-zinc-900/40 px-5 sm:px-6">
             {FAQ_ITEMS.map((item) => (
               <details className="group" key={item.question}>
@@ -696,9 +699,9 @@ const HomeComponent = () => (
             <span className="text-emerald-400">Know when it hits.</span>
           </h2>
           <p className="mx-auto max-w-xl text-base text-pretty text-zinc-400">
-            Stop checking five different apps and box scores. ParlayPal pulls
-            your slip, tracks live game progress in real time, and alerts you
-            the moment you cash.
+            Stop checking five different apps and box scores. ParlayPal reads
+            your slip, refreshes live game progress every 15 minutes on Free and
+            every 5 minutes on Pro, and alerts you when a leg hits.
           </p>
           <Link
             className={`${BUTTON_STYLES.primary} h-12 w-full px-8 text-base sm:w-auto`}
@@ -779,12 +782,11 @@ const HomeComponent = () => (
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 border-t border-zinc-900 py-6 text-xs text-zinc-500 sm:flex-row sm:justify-between">
-          <p>
-            ParlayPal is a sportsbook-independent tracking companion and not a
-            gambling operator. Always gamble responsibly. 18+.
+        <div className="mt-12 flex flex-col gap-3 border-t border-zinc-900 py-6 sm:flex-row sm:items-start sm:justify-between">
+          <ComplianceNotice />
+          <p className="text-xs text-zinc-500">
+            © {new Date().getFullYear()} MyParlayPal.com
           </p>
-          <p>© {new Date().getFullYear()} MyParlayPal.com</p>
         </div>
       </div>
     </footer>

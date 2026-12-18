@@ -2,6 +2,7 @@ import { Link, createFileRoute, useParams } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 
 import { UserButton } from "@/components/auth/user/user-button";
+import { ComplianceNotice } from "@/components/compliance-notice";
 import { getSportPage } from "@/data/sports";
 import type { SportPage } from "@/data/sports";
 import { authClient } from "@/lib/auth-client";
@@ -307,11 +308,14 @@ const SportPageComponent = () => {
       </main>
 
       <footer className="border-t border-zinc-900 bg-black py-10">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <Link className="font-semibold text-zinc-300" to="/">
-            ParlayPal
-          </Link>
-          <p>{SITE_DESCRIPTION}</p>
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-xs text-zinc-500 sm:px-6 lg:px-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Link className="font-semibold text-zinc-300" to="/">
+              ParlayPal
+            </Link>
+            <p>{SITE_DESCRIPTION}</p>
+          </div>
+          <ComplianceNotice />
         </div>
       </footer>
     </div>

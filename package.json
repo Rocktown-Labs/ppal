@@ -46,7 +46,7 @@
     "fix": "ultracite fix",
     "prepare": "husky",
     "dev:test": "bun scripts/dev-test.ts",
-    "test": "bun test packages/domain apps/server/tests",
+    "test": "bun test packages/domain apps/server/tests apps/web/src/lib",
     "test:integration": "bun test apps/server/integration"
   },
   "dependencies": {
