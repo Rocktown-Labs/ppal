@@ -9,6 +9,7 @@ import {
   SPORTSAPI_PRO_BASE_URL,
   SPORTSAPI_PRO_PROVIDER,
   SPORTSAPI_SPORT_PATHS,
+  sportsApiBackgroundReserve,
   syncSportsApiQuotaHeaders,
 } from "./sports";
 
@@ -564,7 +565,10 @@ const fetchSchedulePages = async (
   let complete = (Number(payload.totalPages) || 1) <= 20;
   for (let page = 2; page <= totalPages; page += 1) {
     // oxlint-disable-next-line no-await-in-loop -- Schedule pages share the provider QPS quota.
-    const pageBudget = await acquireSportsApiBudget(workerEnv, true);
+    const pageBudget = await acquireSportsApiBudget(workerEnv, {
+      reserve: sportsApiBackgroundReserve(workerEnv),
+      waitForQps: true,
+    });
     if (!pageBudget.granted) {
       complete = false;
       break;
@@ -625,7 +629,10 @@ export const ensureSportScheduleHydrated = async ({
       return { eventCount: 0, hydrated: false };
     }
 
-    const budget = await acquireSportsApiBudget(workerEnv, true);
+    const budget = await acquireSportsApiBudget(workerEnv, {
+      reserve: sportsApiBackgroundReserve(workerEnv),
+      waitForQps: true,
+    });
     if (!budget.granted) {
       workerEnv.ANALYTICS.writeDataPoint({
         blobs: ["sportsapipro.schedule_deferred", sportSlug],

@@ -35,6 +35,40 @@ const marketName = (slug: string): string => {
 export const pollingDelayMs = (interval: NotificationIntervalMinutes): number =>
   interval * 60_000;
 
+/**
+ * Duplicate queue deliveries for the same game reuse the payload fetched in
+ * this window instead of spending another SportsAPI Pro call. It is shorter
+ * than the fastest plan cadence (5 minutes).
+ */
+export const SHARED_EVENT_PAYLOAD_REUSE_MS = 60_000;
+
+export const fastestNotificationInterval = (
+  intervals: readonly NotificationIntervalMinutes[]
+): NotificationIntervalMinutes | null => {
+  const [first] = intervals;
+  if (first === undefined) {
+    return null;
+  }
+  let fastest = first;
+  for (const interval of intervals) {
+    if (interval < fastest) {
+      fastest = interval;
+    }
+  }
+  return fastest;
+};
+
+export const isSharedEventPayloadFresh = ({
+  lastSyncedAt,
+  now,
+}: {
+  lastSyncedAt: number | null;
+  now: number;
+}): boolean =>
+  lastSyncedAt !== null &&
+  now >= lastSyncedAt &&
+  now - lastSyncedAt < SHARED_EVENT_PAYLOAD_REUSE_MS;
+
 export const firstPregamePollAt = ({
   interval,
   now,

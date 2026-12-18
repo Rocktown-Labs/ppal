@@ -205,8 +205,9 @@ const TrackingModePicker = ({
         <div>
           <p className="text-xs font-bold text-white">Live Tracking Mode</p>
           <p className="mt-0.5 text-[11px] text-zinc-400">
-            For tonight&apos;s or upcoming games. We&apos;ll poll real-time
-            SportsAPI Pro feeds and push milestone updates as legs hit.
+            For tonight&apos;s or upcoming games. We poll SportsAPI Pro every 15
+            minutes on Free and every 5 minutes on Pro, then notify you when a
+            leg hits.
           </p>
         </div>
       </button>

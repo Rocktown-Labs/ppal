@@ -379,7 +379,8 @@ const SettingsComponent = () => {
               Notification Triggers
             </h2>
             <p className="text-xs text-zinc-400">
-              Choose which events trigger real-time push and email alerts
+              Choose which events send push and email alerts after a scheduled
+              game update
             </p>
           </div>
         </div>

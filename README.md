@@ -110,7 +110,7 @@ cp apps/web/.env.example apps/web/.env
 cp apps/native/.env.example apps/native/.env
 ```
 
-In `apps/server/.dev.vars`, configure a **dedicated test Postgres** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `OPERATIONS_API_TOKEN`, and `SPORTSAPI_PRO_API_KEY`. Match `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` to your provider plan. Never put provider keys or database passwords in client environment variables.
+In `apps/server/.dev.vars`, configure a **dedicated test Postgres** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `OPERATIONS_API_TOKEN`, and `SPORTSAPI_PRO_API_KEY`. Match `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` to the SportsAPI Pro plan. The defaults (`100` requests/day, `2` QPS) are local safety caps. Live polls are deduplicated per event, but a busy NFL/NBA Sunday at the 5-minute Pro cadence still needs the plan's real daily limit or live updates pause at the cap. Never put provider keys or database passwords in client environment variables.
 
 Start your Postgres database, then:
 
@@ -164,7 +164,7 @@ This runs real upload/review/confirmation routes and SQL with in-memory R2/queue
 | `bun run build` | Build configured workspaces |
 | `bun run check-types` | Type-check workspaces |
 | `bun run check` | Run Ultracite checks |
-| `bun test packages/domain apps/server/tests` | Run the domain and server test suites |
+| `bun test` | Run domain, server, and web unit tests |
 | `bun run db:migrate` | Apply Postgres migrations to `DATABASE_URL` |
 | `bun run deploy` | Deploy the selected Alchemy stage |
 | `bun run destroy` | Destroy the selected Alchemy stage |
@@ -173,7 +173,7 @@ This runs real upload/review/confirmation routes and SQL with in-memory R2/queue
 
 Alchemy provisions the web app and Hono Worker, Hyperdrive, R2, Queues, Analytics Engine, and related Cloudflare resources. Set up local Cloudflare authentication with `cd packages/infra && bun alchemy profile edit --add Cloudflare`; Alchemy stores the credential in its local profile. For local Alchemy deployment, copy `packages/infra/.env.example` to `packages/infra/.env` and never commit it.
 
-GitHub Actions keeps preview and production secrets in separate GitHub Environments. Production deploys require the configured workflow dispatch and environment approval. The workflow runs Postgres migrations before deployment. Configure `DATABASE_URL` and `SPORTSAPI_PRO_API_KEY` in the selected GitHub Environment, plus the required auth/encryption secrets. Configure provider limits using the `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` environment variables. Production uses `myparlaypal.com` for the TanStack app and `api.myparlaypal.com` for the Hono Worker; pull request previews use `pr-<number>.myparlaypal.com` and `api-pr-<number>.myparlaypal.com`.
+GitHub Actions keeps preview and production secrets in separate GitHub Environments. Production deploys require the configured workflow dispatch and environment approval. The workflow runs Postgres migrations before deployment. Configure `DATABASE_URL` and `SPORTSAPI_PRO_API_KEY` in the selected GitHub Environment, plus the required auth/encryption secrets. Configure provider limits using the `SPORTSAPI_PRO_DAILY_QUOTA` and `SPORTSAPI_PRO_QPS` environment variables, set to the paid plan's daily request limit and QPS rather than the development defaults of 100 and 2. Stripe checkout also needs `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (endpoint `https://api.myparlaypal.com/api/auth/stripe/webhook`), and the Pro (`$12.99` / `$99.99`) and Creator (`$24.99` / `$199`) price IDs. Production uses `myparlaypal.com` for the TanStack app and `api.myparlaypal.com` for the Hono Worker; pull request previews use `pr-<number>.myparlaypal.com` and `api-pr-<number>.myparlaypal.com`.
 
 Scope the Cloudflare deployment token to the target account and the `myparlaypal.com` zone. Grant only the edit/read permissions needed for Workers Scripts, Hyperdrive, R2, Queues, Analytics Engine, and Workers Routes. The workflow pins the zone ID (`f982a1aacdf38eb2657092788c32d113`); `CLOUDFLARE_ZONE_ID` can override the repository variable if the zone changes. An R2 S3 access key is not a Cloudflare API token.
 

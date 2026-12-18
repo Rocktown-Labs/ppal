@@ -1,4 +1,8 @@
 import { authClient } from "./auth-client";
+import {
+  requireCheckoutUrl,
+  subscriptionCheckoutRequest,
+} from "./billing-checkout";
 
 export const startWebSubscriptionCheckout = async ({
   billingPeriod,
@@ -11,19 +15,14 @@ export const startWebSubscriptionCheckout = async ({
   plan: "creator" | "pro";
   successPath: string;
 }): Promise<void> => {
-  const checkout = await authClient.subscription.upgrade({
-    annual: billingPeriod === "yearly",
-    cancelUrl: `${window.location.origin}${cancelPath}`,
-    disableRedirect: true,
-    plan,
-    successUrl: `${window.location.origin}${successPath}`,
-  });
-  if (checkout.error) {
-    throw new Error(checkout.error.message ?? "Checkout could not be started");
-  }
-  const checkoutUrl = checkout.data?.url;
-  if (!checkoutUrl) {
-    throw new Error("Stripe did not return a checkout URL");
-  }
-  window.location.assign(checkoutUrl);
+  const checkout = await authClient.subscription.upgrade(
+    subscriptionCheckoutRequest({
+      billingPeriod,
+      cancelPath,
+      origin: window.location.origin,
+      plan,
+      successPath,
+    })
+  );
+  window.location.assign(requireCheckoutUrl(checkout));
 };
