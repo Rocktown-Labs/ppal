@@ -219,6 +219,13 @@ export const recoverStripeWebhookReceipts = async (
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Unknown recovery error";
+      console.error(
+        JSON.stringify({
+          event: "stripe.receipt_replay_failed",
+          message: message.slice(0, 300),
+          providerEventId: row.provider_event_id,
+        })
+      );
       // oxlint-disable-next-line no-await-in-loop -- Persist the failure on this receipt before continuing.
       await db
         .prepare(

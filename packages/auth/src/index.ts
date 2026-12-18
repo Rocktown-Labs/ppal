@@ -22,6 +22,7 @@ import { mapStripeSubscriptionToEntitlement } from "./stripe-entitlement";
 import {
   annotateStripeReceiptFailure,
   encodeStripeReceiptReplay,
+  STRIPE_RECEIPT_STALE_MS,
   writeStripeEntitlementFromReplay,
 } from "./stripe-receipt";
 
@@ -156,7 +157,7 @@ const synchronizeStripeEntitlement = async (
         crypto.randomUUID(),
         event.id,
         event.type ?? subscription.status,
-        now - 5 * 60 * 1000
+        now - STRIPE_RECEIPT_STALE_MS
       )
       .run();
     if (receipt.meta.changes === 0) {
