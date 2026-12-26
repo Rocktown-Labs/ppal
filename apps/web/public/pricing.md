@@ -1,6 +1,6 @@
 # ParlayPal pricing
 
-ParlayPal is a sportsbook-independent live bet companion. All plans include an account dashboard and secure slip processing. ParlayPal does not accept wagers or operate a sportsbook.
+ParlayPal is a sportsbook-independent live bet companion. All plans include an account dashboard and secure slip processing. Not a sportsbook — tracking companion only, no wagers or stakes stored. If you or someone you know has a gambling problem, call 1-800-GAMBLER.
 
 ## Free
 

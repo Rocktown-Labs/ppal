@@ -152,8 +152,8 @@ const ReferralLandingComponent = () => {
                   </span>
                 </div>
                 <p className="mt-1 text-[11px] text-zinc-400">
-                  Real-time SportsAPI Pro data updates player props with zero
-                  manual refreshing.
+                  Automatic live game updates every 15 minutes on Free and every
+                  5 minutes on Pro, with no manual refreshing.
                 </p>
               </div>
 

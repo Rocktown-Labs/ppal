@@ -16,7 +16,7 @@ export const webSubscriptionPlans = {
     annualLookupKey: "parlaypal_pro_yearly",
     annualPriceCents: 9999,
     description:
-      "More ticket volume, fast live updates, analytics, and email alerts.",
+      "More ticket volume, automatic live game updates every 5 minutes, analytics, and email alerts.",
     displayName: "ParlayPal Pro",
     lookupKey: "parlaypal_pro_monthly",
     monthlyPriceCents: 1299,

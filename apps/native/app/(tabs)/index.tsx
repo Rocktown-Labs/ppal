@@ -97,7 +97,7 @@ export default function DashboardScreen() {
               Active Dashboard
             </Text>
             <Text className="mt-1 text-xs text-zinc-400">
-              Real-time tracking of every prop, spread, and leg across all sportsbooks
+              Scheduled tracking of every prop, spread, and leg — every 15 min on Free, every 5 min on Pro
             </Text>
           </View>
 

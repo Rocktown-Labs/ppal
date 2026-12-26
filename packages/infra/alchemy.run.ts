@@ -70,10 +70,10 @@ export const hyperdrive = Cloudflare.Hyperdrive.Connection(
 
 // Never empty a persistent bucket, even if PR_NUMBER leaks into another stage.
 const emptyPreviewBucket = Output.fromEffect(
-  Effect.map(
-    Alchemy.Stage,
-    (stage) => isPullRequest && stage === `pr-${pullRequestNumber}`
-  )
+  Effect.gen(function* () {
+    const stage = yield* Alchemy.Stage;
+    return isPullRequest && stage === `pr-${pullRequestNumber}`;
+  })
 );
 
 export const uploads = Cloudflare.R2.Bucket("uploads", {

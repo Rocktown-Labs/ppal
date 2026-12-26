@@ -238,7 +238,7 @@ export default function AuthScreen() {
             <Text className="mt-2 text-center text-xs leading-5 text-zinc-400">
               {mode === "signin"
                 ? "Sign in to see your live tickets, progress, and notifications."
-                : "Track every leg, score, and cashout opportunity in real time."}
+                : "Track every leg with updates every 15 minutes on Free and every 5 minutes on Pro."}
             </Text>
           </View>
 

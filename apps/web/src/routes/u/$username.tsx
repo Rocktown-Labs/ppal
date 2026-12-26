@@ -19,15 +19,38 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { ComplianceNotice } from "@/components/compliance-notice";
 import { API_BASE_URL, api, resolveApiAsset } from "@/lib/api";
 import type { PublicProfile } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { serializeJsonLd } from "@/lib/json-ld";
+import { readPublicProfile } from "@/lib/public-scorecard";
+import {
+  scorecardFromPublicProfile,
+  scorecardOgPath,
+  scorecardShareText,
+} from "@/lib/scorecard-og";
 import { absoluteUrl, noIndexMeta, SITE_NAME, socialMeta } from "@/lib/seo";
 
-const copyProfileLink = () => {
-  navigator.clipboard.writeText(window.location.href);
-  toast.success("Profile link copied!");
+const shareProfile = async (profile: PublicProfile) => {
+  const url = window.location.href;
+  const text = scorecardShareText(scorecardFromPublicProfile(profile), url);
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({
+        text,
+        title: `${profile.name} on ParlayPal`,
+        url,
+      });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+    }
+  }
+  await navigator.clipboard.writeText(`${text}`);
+  toast.success("Scorecard link copied");
 };
 
 const loadPublicProfile = async (
@@ -41,8 +64,7 @@ const loadPublicProfile = async (
     if (!response.ok) {
       return null;
     }
-    const payload = (await response.json()) as { profile?: PublicProfile };
-    return payload.profile ?? null;
+    return readPublicProfile(await response.json());
   } catch {
     return null;
   }
@@ -237,7 +259,9 @@ const PublicProfileComponent = () => {
             <div className="flex items-center gap-2.5 self-start sm:self-center">
               <button
                 type="button"
-                onClick={copyProfileLink}
+                onClick={() => {
+                  void shareProfile(profile);
+                }}
                 className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:text-white"
               >
                 <Share2 className="size-3.5" />
@@ -348,7 +372,8 @@ const PublicProfileComponent = () => {
         {/* Bottom CTA for Visitors */}
         <div className="space-y-4 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-8 text-center">
           <h2 className="text-xl font-bold text-white">
-            Track your own bets in real time
+            Track your own bets with automatic updates every 15 minutes on Free
+            and every 5 minutes on Pro
           </h2>
           <p className="mx-auto max-w-md text-xs text-zinc-400">
             Join ParlayPal to upload your bet slips from FanDuel, DraftKings,
@@ -363,6 +388,11 @@ const PublicProfileComponent = () => {
           </Link>
         </div>
       </main>
+      <footer className="border-t border-zinc-900 bg-black py-8">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <ComplianceNotice />
+        </div>
+      </footer>
     </div>
   );
 };
@@ -381,7 +411,17 @@ export const Route = createFileRoute("/u/$username")({
       meta: [
         { title },
         { content: description, name: "description" },
-        ...socialMeta({ description, title, url }),
+        ...socialMeta({
+          description,
+          image: loaderData
+            ? absoluteUrl(scorecardOgPath(params.username))
+            : undefined,
+          imageAlt: loaderData
+            ? `${displayName}'s verified ParlayPal scorecard. No stakes or slip images.`
+            : undefined,
+          title,
+          url,
+        }),
         ...(loaderData ? [] : [noIndexMeta]),
       ],
       scripts: loaderData

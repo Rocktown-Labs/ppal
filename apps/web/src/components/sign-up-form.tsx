@@ -70,7 +70,8 @@ const SignUpForm = ({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) => {
             Create your account
           </h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Start tracking every leg with live real-time updates
+            Automatic live game updates every 15 minutes on Free and every 5
+            minutes on Pro
           </p>
         </div>
 

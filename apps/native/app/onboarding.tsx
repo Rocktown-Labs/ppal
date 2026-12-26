@@ -43,7 +43,7 @@ const PLANS = {
     features: [
       { bold: false, included: true, text: "5 tracked tickets / mo" },
       { bold: false, included: true, text: "AI slip scanning" },
-      { bold: false, included: true, text: "Real-time push alerts on hits" },
+      { bold: false, included: true, text: "Live updates every 15 min" },
       { bold: false, included: false, text: "Advanced analytics & trends" },
     ],
     name: "Free",
@@ -783,8 +783,8 @@ export default function OnboardingScreen() {
                 {pushPermissionStatus !== "granted" && (
                   <View className="mt-3 rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3">
                     <Text className="text-xs leading-4 text-zinc-400">
-                      Push notifications are free and real-time. Know the second your
-                      player hits their line without refreshing the app.
+                      Alerts fire when a scheduled update shows your player hit their
+                      line, without refreshing the app.
                     </Text>
                     {pushPermissionStatus === "denied" && (
                       <Text className="mt-1.5 text-[11px] text-amber-400">

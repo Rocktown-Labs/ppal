@@ -1021,8 +1021,8 @@ const OnboardingWizardComponent = () => {
                         tickets / mo
                       </li>
                       <li className="flex gap-2.5">
-                        <span className="text-zinc-500">✓</span>Real-time in-app
-                        updates
+                        <span className="text-zinc-500">✓</span>Live updates
+                        every 15 min
                       </li>
                       <li className="flex gap-2.5 text-zinc-600">
                         <span>×</span>Basic analytics only
