@@ -1,7 +1,7 @@
 /* oxlint-disable func-names, sort-keys -- Resources are ordered by lifecycle and binding role. */
 
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import * as Cloudflare from "alchemy/Cloudflare";
 import * as Output from "alchemy/Output";
 import { config } from "dotenv";
 import * as Config from "effect/Config";
@@ -151,64 +151,64 @@ export const server = Cloudflare.Worker("server", {
       namespaceId: rateLimitNamespaceOffset + 1003,
       simple: { limit: 30, period: 60 },
     }),
-    APPLE_CLIENT_ID: Config.string("APPLE_CLIENT_ID").pipe(
+    APPLE_CLIENT_ID: Config.String("APPLE_CLIENT_ID").pipe(
       Config.withDefault("")
     ),
-    APPLE_CLIENT_SECRET: Config.redacted("APPLE_CLIENT_SECRET").pipe(
+    APPLE_CLIENT_SECRET: Config.Redacted("APPLE_CLIENT_SECRET").pipe(
       Config.withDefault(Redacted.make(""))
     ),
-    BETTER_AUTH_SECRET: Config.redacted("BETTER_AUTH_SECRET"),
-    BETTER_AUTH_URL: Config.string("BETTER_AUTH_URL").pipe(
+    BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
+    BETTER_AUTH_URL: Config.String("BETTER_AUTH_URL").pipe(
       Config.withDefault(publicServerUrl)
     ),
     CORS_ORIGIN: isPullRequest
       ? `https://${webDomain}`
-      : Config.string("CORS_ORIGIN").pipe(
+      : Config.String("CORS_ORIGIN").pipe(
           Config.withDefault("https://myparlaypal.com")
         ),
-    DATA_ENCRYPTION_KEY: Config.redacted("DATA_ENCRYPTION_KEY").pipe(
+    DATA_ENCRYPTION_KEY: Config.Redacted("DATA_ENCRYPTION_KEY").pipe(
       Config.withDefault(Redacted.make(""))
     ),
     HYPERDRIVE: hyperdrive,
     EXTRACTION_QUEUE: extractionQueue,
-    FACEBOOK_CLIENT_ID: Config.string("FACEBOOK_CLIENT_ID").pipe(
+    FACEBOOK_CLIENT_ID: Config.String("FACEBOOK_CLIENT_ID").pipe(
       Config.withDefault("")
     ),
-    FACEBOOK_CLIENT_SECRET: Config.redacted("FACEBOOK_CLIENT_SECRET").pipe(
+    FACEBOOK_CLIENT_SECRET: Config.Redacted("FACEBOOK_CLIENT_SECRET").pipe(
       Config.withDefault(Redacted.make(""))
     ),
-    GOOGLE_CLIENT_ID: Config.string("GOOGLE_CLIENT_ID").pipe(
+    GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID").pipe(
       Config.withDefault("")
     ),
-    GOOGLE_CLIENT_SECRET: Config.redacted("GOOGLE_CLIENT_SECRET").pipe(
+    GOOGLE_CLIENT_SECRET: Config.Redacted("GOOGLE_CLIENT_SECRET").pipe(
       Config.withDefault(Redacted.make(""))
     ),
     NOTIFICATION_QUEUE: notificationQueue,
-    OPERATIONS_API_TOKEN: Config.redacted("OPERATIONS_API_TOKEN"),
+    OPERATIONS_API_TOKEN: Config.Redacted("OPERATIONS_API_TOKEN"),
     OPERATIONS_RATE_LIMIT: Cloudflare.RateLimit("operations-rate-limit", {
       namespaceId: rateLimitNamespaceOffset + 1005,
       simple: { limit: 20, period: 60 },
     }),
     R2_AVATARS: avatars,
     R2_UPLOADS: uploads,
-    RESEND_API_KEY: Config.redacted("RESEND_API_KEY").pipe(
+    RESEND_API_KEY: Config.Redacted("RESEND_API_KEY").pipe(
       Config.withDefault(Redacted.make(""))
     ),
-    RESEND_FROM_EMAIL: Config.string("RESEND_FROM_EMAIL").pipe(
+    RESEND_FROM_EMAIL: Config.String("RESEND_FROM_EMAIL").pipe(
       Config.withDefault("noreply@bets.myparlaypal.com")
     ),
-    RESEND_REPLY_TO_EMAIL: Config.string("RESEND_REPLY_TO_EMAIL").pipe(
+    RESEND_REPLY_TO_EMAIL: Config.String("RESEND_REPLY_TO_EMAIL").pipe(
       Config.withDefault("support@bets.myparlaypal.com")
     ),
-    REVENUECAT_WEBHOOK_SECRET: Config.redacted("REVENUECAT_WEBHOOK_SECRET"),
-    SERVER_BUILD: Config.string("GITHUB_SHA").pipe(Config.withDefault("local")),
-    SPORTSAPI_PRO_API_KEY: Config.redacted("SPORTSAPI_PRO_API_KEY").pipe(
+    REVENUECAT_WEBHOOK_SECRET: Config.Redacted("REVENUECAT_WEBHOOK_SECRET"),
+    SERVER_BUILD: Config.String("GITHUB_SHA").pipe(Config.withDefault("local")),
+    SPORTSAPI_PRO_API_KEY: Config.Redacted("SPORTSAPI_PRO_API_KEY").pipe(
       Config.withDefault(Redacted.make(""))
     ),
-    SPORTSAPI_PRO_DAILY_QUOTA: Config.string("SPORTSAPI_PRO_DAILY_QUOTA").pipe(
+    SPORTSAPI_PRO_DAILY_QUOTA: Config.String("SPORTSAPI_PRO_DAILY_QUOTA").pipe(
       Config.withDefault("100")
     ),
-    SPORTSAPI_PRO_QPS: Config.string("SPORTSAPI_PRO_QPS").pipe(
+    SPORTSAPI_PRO_QPS: Config.String("SPORTSAPI_PRO_QPS").pipe(
       Config.withDefault("2")
     ),
     SPORTRADAR_PRODUCT_BUDGET:
@@ -216,10 +216,10 @@ export const server = Cloudflare.Worker("server", {
         "SPORTRADAR_PRODUCT_BUDGET",
         { className: "SportradarProductBudget" }
       ),
-    SENT_DM_API_KEY: Config.redacted("SENT_DM_API_KEY").pipe(
+    SENT_DM_API_KEY: Config.Redacted("SENT_DM_API_KEY").pipe(
       Config.withDefault(Redacted.make(""))
     ),
-    SENT_DM_TEMPLATE_NAME: Config.string("SENT_DM_TEMPLATE_NAME").pipe(
+    SENT_DM_TEMPLATE_NAME: Config.String("SENT_DM_TEMPLATE_NAME").pipe(
       Config.withDefault("")
     ),
     SPORTS_QUEUE: sportsQueue,
@@ -227,36 +227,36 @@ export const server = Cloudflare.Worker("server", {
       namespaceId: rateLimitNamespaceOffset + 1002,
       simple: { limit: 20, period: 60 },
     }),
-    WEB_PUSH_VAPID_PRIVATE_KEY: Config.redacted(
+    WEB_PUSH_VAPID_PRIVATE_KEY: Config.Redacted(
       "WEB_PUSH_VAPID_PRIVATE_KEY"
     ).pipe(Config.withDefault(Redacted.make(""))),
-    WEB_PUSH_VAPID_PUBLIC_KEY: Config.string("WEB_PUSH_VAPID_PUBLIC_KEY").pipe(
+    WEB_PUSH_VAPID_PUBLIC_KEY: Config.String("WEB_PUSH_VAPID_PUBLIC_KEY").pipe(
       Config.withDefault("")
     ),
-    WEB_PUSH_VAPID_SUBJECT: Config.string("WEB_PUSH_VAPID_SUBJECT").pipe(
+    WEB_PUSH_VAPID_SUBJECT: Config.String("WEB_PUSH_VAPID_SUBJECT").pipe(
       Config.withDefault("mailto:noreply@support.myparlaypal.com")
     ),
     WEBHOOK_RATE_LIMIT: Cloudflare.RateLimit("webhook-rate-limit", {
       namespaceId: rateLimitNamespaceOffset + 1004,
       simple: { limit: 300, period: 60 },
     }),
-    STRIPE_CREATOR_ANNUAL_PRICE_ID: Config.string(
+    STRIPE_CREATOR_ANNUAL_PRICE_ID: Config.String(
       "STRIPE_PRICE_CREATOR_YEARLY"
     ).pipe(Config.withDefault("")),
-    STRIPE_CREATOR_PRICE_ID: Config.string("STRIPE_CREATOR_PRICE_ID").pipe(
+    STRIPE_CREATOR_PRICE_ID: Config.String("STRIPE_CREATOR_PRICE_ID").pipe(
       Config.withDefault("")
     ),
-    STRIPE_PRO_PRICE_ID: Config.string("STRIPE_PRO_PRICE_ID").pipe(
+    STRIPE_PRO_PRICE_ID: Config.String("STRIPE_PRO_PRICE_ID").pipe(
       Config.withDefault("")
     ),
-    STRIPE_PRO_ANNUAL_PRICE_ID: Config.string("STRIPE_PRICE_PRO_YEARLY").pipe(
+    STRIPE_PRO_ANNUAL_PRICE_ID: Config.String("STRIPE_PRICE_PRO_YEARLY").pipe(
       Config.withDefault("")
     ),
-    STRIPE_TAX_ENABLED: Config.string("STRIPE_TAX_ENABLED").pipe(
+    STRIPE_TAX_ENABLED: Config.String("STRIPE_TAX_ENABLED").pipe(
       Config.withDefault("false")
     ),
-    STRIPE_SECRET_KEY: Config.redacted("STRIPE_SECRET_KEY"),
-    STRIPE_WEBHOOK_SECRET: Config.redacted("STRIPE_WEBHOOK_SECRET"),
+    STRIPE_SECRET_KEY: Config.Redacted("STRIPE_SECRET_KEY"),
+    STRIPE_WEBHOOK_SECRET: Config.Redacted("STRIPE_WEBHOOK_SECRET"),
   },
   main: "../../apps/server/src/index.ts",
   name: `ppal-server${deploymentSuffix}`,
@@ -333,7 +333,7 @@ export default Alchemy.Stack(
       // The zone is pinned for the same least-privilege CI deployment path.
       routes: [{ pattern: `${webDomain}/*`, zoneId: cloudflareZoneId }],
       env: {
-        VITE_SERVER_URL: Config.string("VITE_SERVER_URL").pipe(
+        VITE_SERVER_URL: Config.String("VITE_SERVER_URL").pipe(
           Config.withDefault(publicServerUrl)
         ),
       },
