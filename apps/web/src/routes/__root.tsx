@@ -17,6 +17,7 @@ import { AppErrorPage, NotFoundPage } from "@/components/branded-status-page";
 import { authClient } from "@/lib/auth-client";
 import { serializeJsonLd } from "@/lib/json-ld";
 import {
+  SITE_ALTERNATE_NAMES,
   SITE_DESCRIPTION,
   SITE_LOGO_ICON_URL,
   SITE_LOGO_URL,
@@ -177,6 +178,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
             {
               "@type": "Organization",
               "@id": `${SITE_ORIGIN}/#organization`,
+              alternateName: SITE_ALTERNATE_NAMES,
               description: SITE_DESCRIPTION,
               logo: SITE_LOGO_URL,
               name: SITE_NAME,
@@ -185,6 +187,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
             {
               "@type": "WebSite",
               "@id": `${SITE_ORIGIN}/#website`,
+              alternateName: SITE_ALTERNATE_NAMES,
               description: SITE_DESCRIPTION,
               name: SITE_NAME,
               publisher: { "@id": `${SITE_ORIGIN}/#organization` },

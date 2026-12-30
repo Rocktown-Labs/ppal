@@ -8,22 +8,53 @@ Disallow: /login
 Disallow: /r/
 
 # Keep search-and-cite crawlers eligible to discover the public product pages.
+# A crawler that matches a named group ignores the * group, so each group repeats the private disallows.
 User-agent: GPTBot
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 User-agent: ChatGPT-User
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 User-agent: PerplexityBot
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 User-agent: ClaudeBot
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 User-agent: Google-Extended
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 User-agent: Bingbot
 Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /r/
 
 Sitemap: https://myparlaypal.com/sitemap.xml

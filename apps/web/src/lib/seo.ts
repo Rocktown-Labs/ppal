@@ -1,5 +1,10 @@
 export const SITE_ORIGIN = "https://myparlaypal.com";
 export const SITE_NAME = "ParlayPal";
+// Aliases that tell ParlayPal (myparlaypal.com) apart from similarly named products.
+export const SITE_ALTERNATE_NAMES = [
+  "ParlayPal (myparlaypal.com)",
+  "myparlaypal.com",
+];
 export const SITE_TITLE = "Live Parlay Tracker & Bet Slip Analyzer | ParlayPal";
 export const SITE_DESCRIPTION =
   "Upload a bet slip from any sportsbook, follow every player and team leg live, and get scheduled updates as your parlay moves.";
