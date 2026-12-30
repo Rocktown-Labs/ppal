@@ -177,6 +177,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
             {
               "@type": "Organization",
               "@id": `${SITE_ORIGIN}/#organization`,
+              alternateName: "ParlayPal (myparlaypal.com)",
               description: SITE_DESCRIPTION,
               logo: SITE_LOGO_URL,
               name: SITE_NAME,
@@ -185,6 +186,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
             {
               "@type": "WebSite",
               "@id": `${SITE_ORIGIN}/#website`,
+              alternateName: "ParlayPal (myparlaypal.com)",
               description: SITE_DESCRIPTION,
               name: SITE_NAME,
               publisher: { "@id": `${SITE_ORIGIN}/#organization` },
