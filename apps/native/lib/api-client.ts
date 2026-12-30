@@ -1500,6 +1500,7 @@ export function useNotificationsData() {
       return [];
     },
     queryKey: ["mobile-notifications-data", isDemo],
+    refetchInterval: isDemo ? false : 30_000,
   });
 }
 
