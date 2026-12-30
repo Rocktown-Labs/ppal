@@ -414,7 +414,7 @@ export function TicketIntake({
         if (!busy) onClose();
       }}
     >
-      <SafeAreaView className="flex-1 bg-zinc-950">
+      <SafeAreaView className="flex-1 bg-zinc-950" style={{ backgroundColor: "#09090b", flex: 1 }}>
         <View className="flex-row items-center justify-between border-b border-zinc-800 p-4">
           <Text className="text-lg font-bold text-white">
             {resolvedId ? "Review ticket" : "Upload bet slip"}
