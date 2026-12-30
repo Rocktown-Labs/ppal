@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Platform,
+  RefreshControl,
   ScrollView,
   Text,
   View,
@@ -23,6 +24,7 @@ export default function NotificationsScreen() {
   const queryClient = useQueryClient();
   const { data: initialList, refetch } = useNotificationsData();
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [refreshing, setRefreshing] = useState(false);
   const [notifications, setNotifications] = useState<MobileNotification[]>(
     initialList ?? []
   );
@@ -32,6 +34,17 @@ export default function NotificationsScreen() {
       setNotifications(initialList);
     }
   }, [initialList]);
+
+  // Pull-to-refresh: the spinner always clears, even if haptics or the fetch fail.
+  const onRefresh = async () => {
+    setRefreshing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleFilter = (tab: "all" | "unread") => {
     Haptics.selectionAsync().catch(() => {});
@@ -168,6 +181,13 @@ export default function NotificationsScreen() {
           contentContainerStyle={{
             paddingBottom: Platform.OS === "ios" ? 40 : 20,
           }}
+          refreshControl={
+            <RefreshControl
+              onRefresh={onRefresh}
+              refreshing={refreshing}
+              tintColor="#34d399"
+            />
+          }
           showsVerticalScrollIndicator={false}
         >
           {filteredItems.length === 0 ? (
